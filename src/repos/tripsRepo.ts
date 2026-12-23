@@ -1,0 +1,218 @@
+import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+
+import { media, people, tripPeople, trips } from '../db/schema';
+import { centroid } from '../domain/geo';
+import type { GeoPoint, ISODate, ISOInstant, Trip, TripFact, UUID } from '../domain/types';
+import { NotFoundError, ValidationError, type RepoContext } from './context';
+import { normDate } from './validate';
+
+export interface NewTrip {
+  title: string;
+  description?: string;
+  startDate?: ISODate | null;
+  endDate?: ISODate | null;
+}
+
+export type TripPatch = Partial<Pick<Trip, 'title' | 'description' | 'startDate' | 'endDate' | 'coverMediaId' | 'facts'>>;
+
+export interface TripSummary {
+  trip: Trip;
+  photoCount: number;
+  videoCount: number;
+  /** trip.coverMediaId, or the earliest ready photo when no cover was chosen. */
+  coverMediaId: UUID | null;
+  /** Centre of all geotagged media, for the all-trips map. */
+  center: GeoPoint | null;
+  firstTakenAt: ISOInstant | null;
+  lastTakenAt: ISOInstant | null;
+  personIds: UUID[];
+}
+
+type TripRow = typeof trips.$inferSelect;
+
+const toTrip = (r: TripRow): Trip => ({
+  id: r.id,
+  createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
+  deletedAt: r.deletedAt,
+  title: r.title,
+  description: r.description,
+  startDate: r.startDate,
+  endDate: r.endDate,
+  coverMediaId: r.coverMediaId,
+  facts: r.facts,
+});
+
+function cleanTitle(title: string): string {
+  const t = title.trim();
+  if (!t) throw new ValidationError('Trip title must not be empty');
+  return t;
+}
+
+function cleanFacts(facts: TripFact[]): TripFact[] {
+  return facts.map((f) => ({ label: f.label.trim(), value: f.value.trim() })).filter((f) => f.label || f.value);
+}
+
+function checkRange(start: ISODate | null, end: ISODate | null) {
+  if (start && end && start > end) throw new ValidationError('Trip end date is before its start date');
+}
+
+export function createTripsRepo(ctx: RepoContext) {
+  const { db } = ctx;
+
+  async function get(id: UUID): Promise<Trip | null> {
+    const row = await db
+      .select()
+      .from(trips)
+      .where(and(eq(trips.id, id), isNull(trips.deletedAt)))
+      .get();
+    return row ? toTrip(row) : null;
+  }
+
+  async function mustGet(id: UUID): Promise<Trip> {
+    const trip = await get(id);
+    if (!trip) throw new NotFoundError('Trip', id);
+    return trip;
+  }
+
+  async function list(): Promise<Trip[]> {
+    const rows = await db
+      .select()
+      .from(trips)
+      .where(isNull(trips.deletedAt))
+      .orderBy(sql`${trips.startDate} IS NULL`, desc(trips.startDate), desc(trips.createdAt));
+    return rows.map(toTrip);
+  }
+
+  return {
+    get,
+    mustGet,
+    list,
+
+    async listSummaries(): Promise<TripSummary[]> {
+      const all = await list();
+      const live = isNull(media.deletedAt);
+      const stats = await db
+        .select({
+          tripId: media.tripId,
+          photoCount: sql<number>`sum(case when ${media.kind} = 'photo' then 1 else 0 end)`,
+          videoCount: sql<number>`sum(case when ${media.kind} = 'video' then 1 else 0 end)`,
+          first: sql<string | null>`min(${media.takenAt})`,
+          last: sql<string | null>`max(${media.takenAt})`,
+        })
+        .from(media)
+        .where(live)
+        .groupBy(media.tripId);
+      const firstPhotos = await db
+        .select({ tripId: media.tripId, id: media.id })
+        .from(media)
+        .where(and(live, eq(media.kind, 'photo'), eq(media.status, 'ready')))
+        .orderBy(media.tripId, sql`${media.takenAt} IS NULL`, media.takenAt, media.createdAt);
+      const points = await db
+        .select({ tripId: media.tripId, lat: media.lat, lon: media.lon })
+        .from(media)
+        .where(and(live, isNotNull(media.lat), isNotNull(media.lon)));
+
+      const links = await db
+        .select({ tripId: tripPeople.tripId, personId: tripPeople.personId })
+        .from(tripPeople)
+        .innerJoin(people, eq(people.id, tripPeople.personId))
+        .where(and(isNull(tripPeople.deletedAt), isNull(people.deletedAt)));
+      const peopleBy = new Map<UUID, UUID[]>();
+      for (const l of links) peopleBy.set(l.tripId, [...(peopleBy.get(l.tripId) ?? []), l.personId]);
+
+      const statsBy = new Map(stats.map((s) => [s.tripId, s]));
+      const coverBy = new Map<UUID, UUID>();
+      for (const p of firstPhotos) if (!coverBy.has(p.tripId)) coverBy.set(p.tripId, p.id);
+      const pointsBy = new Map<UUID, GeoPoint[]>();
+      for (const p of points) {
+        const arr = pointsBy.get(p.tripId) ?? [];
+        arr.push({ lat: p.lat!, lon: p.lon! });
+        pointsBy.set(p.tripId, arr);
+      }
+
+      return all.map((trip) => {
+        const s = statsBy.get(trip.id);
+        return {
+          trip,
+          photoCount: Number(s?.photoCount ?? 0),
+          videoCount: Number(s?.videoCount ?? 0),
+          coverMediaId: trip.coverMediaId ?? coverBy.get(trip.id) ?? null,
+          center: centroid(pointsBy.get(trip.id) ?? []),
+          firstTakenAt: s?.first ?? null,
+          lastTakenAt: s?.last ?? null,
+          personIds: peopleBy.get(trip.id) ?? [],
+        };
+      });
+    },
+
+    async create(input: NewTrip): Promise<Trip> {
+      const now = ctx.clock();
+      const startDate = normDate(input.startDate);
+      const endDate = normDate(input.endDate);
+      checkRange(startDate, endDate);
+      const row: TripRow = {
+        id: ctx.newId(),
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        title: cleanTitle(input.title),
+        description: input.description ?? '',
+        startDate,
+        endDate,
+        coverMediaId: null,
+        facts: [],
+      };
+      // E2E: a new trip will get its own symmetric key here.
+      await db.insert(trips).values(row);
+      ctx.events.emit({ topic: 'trips', tripId: row.id, id: row.id });
+      return toTrip(row);
+    },
+
+    async update(id: UUID, patch: TripPatch): Promise<Trip> {
+      const current = await mustGet(id);
+      const next: Trip = {
+        ...current,
+        ...patch,
+        title: patch.title !== undefined ? cleanTitle(patch.title) : current.title,
+        startDate: patch.startDate !== undefined ? normDate(patch.startDate) : current.startDate,
+        endDate: patch.endDate !== undefined ? normDate(patch.endDate) : current.endDate,
+        facts: patch.facts !== undefined ? cleanFacts(patch.facts) : current.facts,
+        updatedAt: ctx.clock(),
+      };
+      checkRange(next.startDate, next.endDate);
+      if (patch.coverMediaId) {
+        const m = await db
+          .select({ id: media.id })
+          .from(media)
+          .where(and(eq(media.id, patch.coverMediaId), eq(media.tripId, id), isNull(media.deletedAt)))
+          .get();
+        if (!m) throw new ValidationError('Cover media must belong to this trip');
+      }
+      await db
+        .update(trips)
+        .set({
+          title: next.title,
+          description: next.description,
+          startDate: next.startDate,
+          endDate: next.endDate,
+          coverMediaId: next.coverMediaId,
+          facts: next.facts,
+          updatedAt: next.updatedAt,
+        })
+        .where(eq(trips.id, id));
+      ctx.events.emit({ topic: 'trips', tripId: id, id });
+      return next;
+    },
+
+    /** Soft-deletes the trip; its media and entries become unreachable with it. */
+    async softDelete(id: UUID): Promise<void> {
+      await mustGet(id);
+      const now = ctx.clock();
+      await db.update(trips).set({ deletedAt: now, updatedAt: now }).where(eq(trips.id, id));
+      ctx.events.emit({ topic: 'trips', tripId: id, id });
+    },
+  };
+}
+
+export type TripsRepo = ReturnType<typeof createTripsRepo>;

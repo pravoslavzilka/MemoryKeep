@@ -1,0 +1,145 @@
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+
+import { people, tripPeople, trips } from '../db/schema';
+import type { Person, UUID } from '../domain/types';
+import { NotFoundError, ValidationError, type RepoContext } from './context';
+
+type PersonRow = typeof people.$inferSelect;
+
+const toPerson = (r: PersonRow): Person => ({
+  id: r.id,
+  createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
+  deletedAt: r.deletedAt,
+  name: r.name,
+});
+
+function cleanName(name: string): string {
+  const n = name.trim().replace(/\s+/g, ' ');
+  if (!n) throw new ValidationError('Name must not be empty');
+  return n;
+}
+
+export function createPeopleRepo(ctx: RepoContext) {
+  const { db } = ctx;
+  const live = isNull(people.deletedAt);
+
+  async function get(id: UUID): Promise<Person | null> {
+    const row = await db
+      .select()
+      .from(people)
+      .where(and(eq(people.id, id), live))
+      .get();
+    return row ? toPerson(row) : null;
+  }
+
+  async function mustGet(id: UUID): Promise<Person> {
+    const p = await get(id);
+    if (!p) throw new NotFoundError('Person', id);
+    return p;
+  }
+
+  async function findByName(name: string): Promise<Person | null> {
+    const row = await db
+      .select()
+      .from(people)
+      .where(and(live, sql`lower(${people.name}) = lower(${cleanName(name)})`))
+      .get();
+    return row ? toPerson(row) : null;
+  }
+
+  async function create(name: string): Promise<Person> {
+    const now = ctx.clock();
+    const row: PersonRow = { id: ctx.newId(), createdAt: now, updatedAt: now, deletedAt: null, name: cleanName(name) };
+    await db.insert(people).values(row);
+    ctx.events.emit({ topic: 'people', id: row.id });
+    return toPerson(row);
+  }
+
+  async function addToTrip(tripId: UUID, personId: UUID): Promise<void> {
+    const trip = await db
+      .select({ id: trips.id })
+      .from(trips)
+      .where(and(eq(trips.id, tripId), isNull(trips.deletedAt)))
+      .get();
+    if (!trip) throw new NotFoundError('Trip', tripId);
+    await mustGet(personId);
+    const now = ctx.clock();
+    // Re-adding someone who was removed revives the soft-deleted link.
+    await db
+      .insert(tripPeople)
+      .values({ tripId, personId, createdAt: now, updatedAt: now, deletedAt: null })
+      .onConflictDoUpdate({
+        target: [tripPeople.tripId, tripPeople.personId],
+        set: { deletedAt: null, updatedAt: now },
+      });
+    ctx.events.emit({ topic: 'people', tripId, id: personId });
+  }
+
+  return {
+    get,
+    mustGet,
+    findByName,
+    create,
+    addToTrip,
+
+    async list(): Promise<Person[]> {
+      const rows = await db
+        .select()
+        .from(people)
+        .where(live)
+        .orderBy(asc(sql`lower(${people.name})`));
+      return rows.map(toPerson);
+    },
+
+    async rename(id: UUID, name: string): Promise<Person> {
+      await mustGet(id);
+      await db
+        .update(people)
+        .set({ name: cleanName(name), updatedAt: ctx.clock() })
+        .where(eq(people.id, id));
+      ctx.events.emit({ topic: 'people', id });
+      return mustGet(id);
+    },
+
+    /** Soft-deletes the person and their trip links. */
+    async softDelete(id: UUID): Promise<void> {
+      await mustGet(id);
+      const now = ctx.clock();
+      await db.update(people).set({ deletedAt: now, updatedAt: now }).where(eq(people.id, id));
+      await db
+        .update(tripPeople)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(and(eq(tripPeople.personId, id), isNull(tripPeople.deletedAt)));
+      ctx.events.emit({ topic: 'people', id });
+    },
+
+    async listForTrip(tripId: UUID): Promise<Person[]> {
+      const rows = await db
+        .select({ p: people })
+        .from(tripPeople)
+        .innerJoin(people, eq(people.id, tripPeople.personId))
+        .where(and(eq(tripPeople.tripId, tripId), isNull(tripPeople.deletedAt), live))
+        .orderBy(asc(sql`lower(${people.name})`));
+      return rows.map((r) => toPerson(r.p));
+    },
+
+    /** Adds an existing person (matched case-insensitively) or a new one to the trip. */
+    async addByNameToTrip(tripId: UUID, name: string): Promise<Person> {
+      const person = (await findByName(name)) ?? (await create(name));
+      await addToTrip(tripId, person.id);
+      return person;
+    },
+
+    async removeFromTrip(tripId: UUID, personId: UUID): Promise<void> {
+      const now = ctx.clock();
+      await db
+        .update(tripPeople)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(and(eq(tripPeople.tripId, tripId), eq(tripPeople.personId, personId), isNull(tripPeople.deletedAt)));
+      ctx.events.emit({ topic: 'people', tripId, id: personId });
+    },
+  };
+}
+
+export type PeopleRepo = ReturnType<typeof createPeopleRepo>;
