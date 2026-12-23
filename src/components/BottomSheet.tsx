@@ -98,6 +98,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   handleArea: { alignItems: 'center', paddingTop: 8, paddingBottom: 6 },
-  handle: { width: 44, height: 5, borderRadius: 3, backgroundColor: '#c9c6bf' },
+  handle: { width: 44, height: 5, borderRadius: 3, backgroundColor: '#cdbda7' },
   body: { flex: 1 },
 });

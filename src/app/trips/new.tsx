@@ -21,6 +21,7 @@ export default function NewTrip() {
         startDate: value.startDate.trim() || null,
         endDate: value.endDate.trim() || null,
         icon: value.icon,
+        place: value.place,
       });
       router.replace({ pathname: '/trips/[tripId]', params: { tripId: trip.id } });
     } catch (e) {

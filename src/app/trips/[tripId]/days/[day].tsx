@@ -1,27 +1,30 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Map, type MapLine, type MapPoint } from '@/components/Map';
 import { Markdown } from '@/components/Markdown';
 import { MediaThumb } from '@/components/MediaThumb';
+import { MediaTile } from '@/components/MediaTile';
 import { Avatar, MemberChip } from '@/components/members/Avatar';
-import { DayBoard } from '@/components/trips/DayBoard';
-import { Chip, Empty, Icon, IconButton, SectionTitle } from '@/components/ui';
-import { formatDayLong, formatDayShort, plural } from '@/domain/format';
+import { SongList } from '@/components/trips/SongList';
+import { Button, Chip, Empty, Icon, IconButton, Input, SectionTitle } from '@/components/ui';
+import { formatDayLong, plural } from '@/domain/format';
 import { localTime } from '@/domain/time';
 import { boundsOf, buildDayTracks, buildTimeline, filterTimeline } from '@/domain/timeline';
-import type { Entry, UUID } from '@/domain/types';
+import type { Entry, Media, Person, UUID } from '@/domain/types';
 import { useMembers } from '@/hooks/useMembers';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
-import { colors, dayColor, radius } from '@/theme';
+import { getRepos } from '@/repos';
+import { colors, dayColor, fonts, radius, shadow } from '@/theme';
 
 const WIDE = 900;
 const SIDE = 380;
-const GAP = 6;
+const GAP = 8;
+const MAX_PAGE = 1320;
 
-/** One day of a trip: mostly its photos, plus the day board, notes and a small map. */
+/** One day of a trip: a cover photo, then mostly its photos; notes, songs and a small map beside. */
 export default function DayScreen() {
   const { tripId, day } = useLocalSearchParams<{ tripId: string; day: string }>();
   const insets = useSafeAreaInsets();
@@ -29,17 +32,19 @@ export default function DayScreen() {
   const wide = width >= WIDE;
   const [byPerson, setByPerson] = useState<UUID | null>(null);
   const [mapBig, setMapBig] = useState(false);
+  const [choosingCover, setChoosingCover] = useState(false);
   const { members, meId, byId } = useMembers();
 
   const { data } = useRepoQuery(
-    async ({ tripsRepo, mediaRepo, entriesRepo, boardRepo }) => {
-      const [trip, media, entries, posts] = await Promise.all([
+    async ({ tripsRepo, mediaRepo, entriesRepo, songsRepo, daysRepo }) => {
+      const [trip, media, entries, songs, tripDay] = await Promise.all([
         tripsRepo.get(tripId),
         mediaRepo.listByTrip(tripId),
         entriesRepo.listByTrip(tripId),
-        boardRepo.listByDay(tripId, day),
+        songsRepo.listByTrip(tripId),
+        daysRepo.get(tripId, day),
       ]);
-      return { trip, media, entries, posts };
+      return { trip, media, entries, songs: songs.filter((s) => s.day === day), tripDay };
     },
     [tripId, day],
     { tripId },
@@ -51,8 +56,7 @@ export default function DayScreen() {
   const prev = pos > 0 ? allDays[pos - 1] : undefined;
   const next = pos >= 0 && pos < allDays.length - 1 ? allDays[pos + 1] : undefined;
   const thisDay = useMemo(() => {
-    if (!fullDay) return undefined;
-    if (!byPerson) return fullDay;
+    if (!fullDay || !byPerson) return fullDay;
     return filterTimeline([fullDay], (i) => (i.kind === 'media' ? i.media.addedById === byPerson : i.entry.authorId === byPerson))[0];
   }, [fullDay, byPerson]);
 
@@ -68,12 +72,17 @@ export default function DayScreen() {
   }, [thisDay, color]);
   const bounds = boundsOf(points.map((p) => ({ lat: p.lat, lon: p.lon })));
 
+  // Who took the day's photos, most first.
+  const contributors = useMemo(() => {
+    const n = new globalThis.Map<UUID, number>();
+    for (const m of fullDay?.media ?? []) if (m.addedById) n.set(m.addedById, (n.get(m.addedById) ?? 0) + 1);
+    return [...n].flatMap(([id, count]) => (byId.has(id) ? [{ person: byId.get(id)!, count }] : [])).sort((a, b) => b.count - a.count);
+  }, [fullDay, byId]);
   const dayMembers = useMemo(() => {
-    const ids = new Set<UUID>();
-    for (const m of fullDay?.media ?? []) if (m.addedById) ids.add(m.addedById);
+    const ids = new Set<UUID>(contributors.map((c) => c.person.id));
     for (const e of fullDay?.entries ?? []) if (e.authorId) ids.add(e.authorId);
     return members.filter((p) => ids.has(p.id));
-  }, [fullDay, members]);
+  }, [contributors, fullDay, members]);
 
   if (!data) return <View style={styles.root} />;
   if (!data.trip) {
@@ -90,12 +99,17 @@ export default function DayScreen() {
   const trip = data.trip;
   const go = (d: string) => router.replace({ pathname: '/trips/[tripId]/days/[day]', params: { tripId, day: d } });
   const openMedia = (id: string) => router.push({ pathname: '/trips/[tripId]/media/[mediaId]', params: { tripId, mediaId: id } });
+  const back = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/trips/[tripId]', params: { tripId } }));
 
-  const galleryWidth = wide ? width - SIDE - 48 : width - 24;
-  const cols = Math.max(2, Math.floor(galleryWidth / (wide ? 230 : 160)));
+  const photos = (fullDay?.media ?? []).filter((m) => m.kind === 'photo' && m.status === 'ready' && !m.statusReason);
+  const coverId = data.tripDay?.coverMediaId ?? photos[0]?.id ?? null;
+  const pageWidth = Math.min(width, MAX_PAGE);
+  const galleryWidth = wide ? pageWidth - SIDE - 24 * 2 - 24 : pageWidth - 32;
+  const cols = Math.max(2, Math.floor(galleryWidth / (wide ? 220 : 150)));
   const tile = Math.floor((galleryWidth - GAP * (cols - 1)) / cols);
   const media = thisDay?.media ?? [];
   const entries = thisDay?.entries ?? [];
+  const coverHeight = wide ? 300 : 210;
 
   const map = (
     <Map
@@ -109,203 +123,414 @@ export default function DayScreen() {
       }
       onPointPress={(id) => {
         if (data.media.some((m) => m.id === id)) openMedia(id);
-        else router.push({ pathname: '/trips/[tripId]/entries/[entryId]', params: { tripId, entryId: id } });
+        else router.push({ pathname: '/trips/[tripId]/notes/[entryId]', params: { tripId, entryId: id } });
       }}
     />
   );
 
-  const gallery = (
-    <View style={{ gap: 10 }}>
-      {media.length === 0 ? (
-        <Empty icon="images-outline" title={byPerson ? 'No photos from this member on this day' : 'No photos on this day'} />
-      ) : (
-        <View style={[styles.grid, { gap: GAP }]}>
-          {media.map((m) => (
-            <MediaThumb key={m.id} media={m} size={tile} onPress={() => openMedia(m.id)} />
-          ))}
+  const header = (
+    <View>
+      {/* Cover, Notion-style */}
+      <View style={[styles.cover, { height: coverHeight }]}>
+        {coverId ? (
+          <MediaTile mediaId={coverId} big style={[StyleSheet.absoluteFill, { borderRadius: 0 }]} label="Day cover photo" />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.25 }]} />
+        )}
+        <View style={styles.coverShade} pointerEvents="none" />
+        <View style={[styles.coverTop, { top: insets.top + 12 }]}>
+          <IconButton icon="arrow-back" label="Back to trip" onPress={back} />
+          <View style={{ flex: 1 }} />
+          <IconButton
+            icon="chevron-back"
+            label="Previous day"
+            onPress={() => prev && go(prev.day!)}
+            color={prev ? colors.text : '#c9bba8'}
+          />
+          <IconButton
+            icon="chevron-forward"
+            label="Next day"
+            onPress={() => next && go(next.day!)}
+            color={next ? colors.text : '#c9bba8'}
+          />
         </View>
-      )}
+        {photos.length ? (
+          <Pressable
+            style={styles.coverBtn}
+            onPress={() => setChoosingCover(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Change cover"
+          >
+            <Icon name="image-outline" size={16} color={colors.text} />
+            <Text style={styles.coverBtnText}>Change cover</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={[styles.titleArea, { maxWidth: MAX_PAGE }]} pointerEvents="box-none">
+        <View style={[styles.badge, { backgroundColor: color }]}>
+          <Text style={styles.badgeText}>{fullDay ? fullDay.index + 1 : '?'}</Text>
+        </View>
+        <Text style={styles.title} accessibilityRole="header">
+          Day {fullDay ? fullDay.index + 1 : '?'} · {formatDayLong(day)}
+        </Text>
+        <Pressable onPress={back} accessibilityRole="link">
+          <Text style={styles.tripLink}>
+            {trip.icon ? `${trip.icon} ` : ''}
+            {trip.title}
+            {trip.place ? <Text style={styles.muted}>{`  ·  ${trip.place}`}</Text> : null}
+          </Text>
+        </Pressable>
+        {fullDay ? (
+          <Text style={styles.meta}>
+            {[
+              plural(fullDay.media.length, 'photo'),
+              fullDay.entries.length ? plural(fullDay.entries.length, 'note') : null,
+              data.songs.length ? plural(data.songs.length, 'song') : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        ) : null}
+        {contributors.length ? (
+          <View style={styles.people}>
+            <Icon name="camera-outline" size={17} color={colors.muted} />
+            {contributors.map((c) => (
+              <View key={c.person.id} style={styles.person}>
+                <Avatar person={c.person} size={24} />
+                <Text style={styles.personText}>
+                  {c.person.name} <Text style={styles.muted}>{c.count}</Text>
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {dayMembers.length > 1 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+            <Text style={styles.filterLabel}>Photos by</Text>
+            <Chip label="Everyone" active={byPerson === null} onPress={() => setByPerson(null)} />
+            {dayMembers.map((p) => (
+              <MemberChip key={p.id} person={p} active={byPerson === p.id} onPress={() => setByPerson(byPerson === p.id ? null : p.id)} />
+            ))}
+          </ScrollView>
+        ) : null}
+      </View>
     </View>
   );
 
-  const notesAndBoard = (
-    <View style={{ gap: 14 }}>
+  const gallery =
+    media.length === 0 ? (
+      <Empty icon="images-outline" title={byPerson ? 'No photos from this member on this day' : 'No photos on this day'} />
+    ) : (
+      <View style={[styles.grid, { gap: GAP }]}>
+        {media.map((m) => (
+          <MediaThumb key={m.id} media={m} size={tile} onPress={() => openMedia(m.id)} />
+        ))}
+      </View>
+    );
+
+  const notes = (
+    <View style={{ gap: 12 }}>
       <SectionTitle
+        icon="create-outline"
         right={
           <Chip
             label="+ Note"
             onPress={() => router.push({ pathname: '/trips/[tripId]/entries/[entryId]', params: { tripId, entryId: 'new', day } })}
           />
         }
-      >
-        {`Notes (${entries.length})`}
-      </SectionTitle>
-      {entries.length === 0 ? <Text style={styles.muted}>No notes for this day.</Text> : null}
+      >{`Notes (${entries.length})`}</SectionTitle>
+      {entries.length === 0 ? <Text style={styles.muted}>No notes for this day yet.</Text> : null}
       {entries.map((e) => (
-        <NoteCard key={e.id} entry={e} color={color} author={e.authorId ? byId.get(e.authorId) : undefined} />
+        <NoteCard key={e.id} entry={e} color={color} author={e.authorId ? byId.get(e.authorId) : undefined} media={data.media} />
       ))}
-      <SectionTitle>{`Day board (${data.posts.length})`}</SectionTitle>
-      <View style={styles.boardBox}>
-        {data.posts.length === 0 ? <Text style={styles.muted}>Nothing written yet — leave a memory of the day.</Text> : null}
-        <DayBoard tripId={tripId} day={day} posts={data.posts} members={members} meId={meId} byId={byId} />
+    </View>
+  );
+
+  const songs = (
+    <View style={{ gap: 12 }}>
+      <SectionTitle icon="musical-notes">{`Songs (${data.songs.length})`}</SectionTitle>
+      <View style={styles.songsCard}>
+        {data.songs.length ? (
+          <SongList songs={data.songs} byId={byId} onRemove={(s) => void getRepos().songsRepo.softDelete(s.id)} />
+        ) : (
+          <Text style={styles.muted}>What did you listen to on this day?</Text>
+        )}
+        <AddSong tripId={tripId} day={day} meId={meId} />
       </View>
     </View>
   );
 
   return (
     <View style={styles.root}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <IconButton
-          icon="arrow-back"
-          label="Back to trip"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace({ pathname: '/trips/[tripId]', params: { tripId } }))}
-        />
-        <View style={[styles.dayBadge, { backgroundColor: color }]}>
-          <Text style={styles.dayBadgeText}>{fullDay ? fullDay.index + 1 : '?'}</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title} numberOfLines={1}>
-            Day {fullDay ? fullDay.index + 1 : '?'} · {wide ? formatDayLong(day) : formatDayShort(day)}
-          </Text>
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {trip.icon ? `${trip.icon} ` : ''}
-            {trip.title}
-            {fullDay
-              ? ` · ${plural(fullDay.media.length, 'photo')}${fullDay.entries.length ? ` · ${plural(fullDay.entries.length, 'note')}` : ''}`
-              : ''}
-          </Text>
-        </View>
-        <IconButton icon="chevron-back" label="Previous day" onPress={() => prev && go(prev.day!)} color={prev ? colors.text : '#ccc'} />
-        <IconButton icon="chevron-forward" label="Next day" onPress={() => next && go(next.day!)} color={next ? colors.text : '#ccc'} />
-      </View>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + (wide ? 40 : 190) }} keyboardShouldPersistTaps="handled">
+        {header}
+        {!fullDay ? (
+          <Empty icon="calendar-outline" title="Nothing on this day" text="This trip has no photos or notes on that date." />
+        ) : wide ? (
+          <View style={[styles.columns, { maxWidth: MAX_PAGE }]}>
+            <View style={{ flex: 1 }}>{gallery}</View>
+            <View style={{ width: SIDE, gap: 24 }}>
+              {bounds ? <View style={styles.mapCard}>{map}</View> : null}
+              {notes}
+              {songs}
+            </View>
+          </View>
+        ) : (
+          <View style={styles.narrow}>
+            {gallery}
+            {notes}
+            {songs}
+          </View>
+        )}
+      </ScrollView>
 
-      {dayMembers.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterBar} contentContainerStyle={styles.filters}>
-          <Text style={styles.filterLabel}>Photos by</Text>
-          <Chip label="Everyone" active={byPerson === null} onPress={() => setByPerson(null)} />
-          {dayMembers.map((p) => (
-            <MemberChip key={p.id} person={p} active={byPerson === p.id} onPress={() => setByPerson(byPerson === p.id ? null : p.id)} />
-          ))}
-        </ScrollView>
+      {!wide && bounds ? (
+        <View
+          style={[
+            styles.mini,
+            mapBig ? { left: 12, right: 12, height: height * 0.55 } : { width: 150, height: 150 },
+            { bottom: insets.bottom + 16 },
+          ]}
+        >
+          {map}
+          {!mapBig ? (
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setMapBig(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Enlarge map"
+            />
+          ) : (
+            <View style={styles.miniClose}>
+              <IconButton icon="contract-outline" label="Shrink map" onPress={() => setMapBig(false)} />
+            </View>
+          )}
+        </View>
       ) : null}
 
-      {!fullDay ? (
-        <Empty icon="calendar-outline" title="Nothing on this day" text="This trip has no photos or notes on that date." />
-      ) : wide ? (
-        <View style={styles.columns}>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.pad, { paddingBottom: insets.bottom + 32 }]}>
-            {gallery}
-          </ScrollView>
-          <ScrollView
-            style={{ width: SIDE, flexGrow: 0 }}
-            contentContainerStyle={[styles.side, { paddingBottom: insets.bottom + 32 }]}
-            keyboardShouldPersistTaps="handled"
-          >
-            <View style={styles.mapCard}>{bounds ? map : <Text style={[styles.muted, styles.noMap]}>No places on this day</Text>}</View>
-            {notesAndBoard}
-          </ScrollView>
-        </View>
-      ) : (
-        <>
-          <ScrollView
-            contentContainerStyle={[styles.pad, { gap: 18, paddingBottom: insets.bottom + 170 }]}
-            keyboardShouldPersistTaps="handled"
-          >
-            {gallery}
-            {notesAndBoard}
-          </ScrollView>
-          {bounds ? (
-            <View
-              style={[
-                styles.mini,
-                mapBig ? { left: 12, right: 12, height: height * 0.55 } : { width: 140, height: 140 },
-                { bottom: insets.bottom + 16 },
-              ]}
-            >
-              {map}
-              {!mapBig ? (
-                <Pressable
-                  style={StyleSheet.absoluteFill}
-                  onPress={() => setMapBig(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Enlarge map"
-                />
-              ) : (
-                <View style={styles.miniClose}>
-                  <IconButton icon="contract-outline" label="Shrink map" onPress={() => setMapBig(false)} />
-                </View>
-              )}
-            </View>
-          ) : null}
-        </>
-      )}
+      <CoverPicker
+        visible={choosingCover}
+        photos={photos}
+        current={coverId}
+        onClose={() => setChoosingCover(false)}
+        onPick={(id) => {
+          setChoosingCover(false);
+          void getRepos().daysRepo.setCover(tripId, day, id);
+        }}
+      />
     </View>
   );
 }
 
-function NoteCard({ entry, color, author }: { entry: Entry; color: string; author: { name: string; color: string | null } | undefined }) {
+function NoteCard({ entry, color, author, media }: { entry: Entry; color: string; author: Person | undefined; media: Media[] }) {
+  const attached = entry.mediaIds.filter((id) => media.some((m) => m.id === id));
   return (
     <Pressable
-      onPress={() => router.push({ pathname: '/trips/[tripId]/entries/[entryId]', params: { tripId: entry.tripId, entryId: entry.id } })}
-      style={[styles.note, { borderLeftColor: color }]}
+      onPress={() => router.push({ pathname: '/trips/[tripId]/notes/[entryId]', params: { tripId: entry.tripId, entryId: entry.id } })}
+      style={({ pressed }) => [styles.note, { borderLeftColor: color }, pressed && { opacity: 0.85 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`Note${author ? ` by ${author.name}` : ''}`}
     >
       <View style={styles.noteHead}>
-        {author ? <Avatar person={author} size={18} /> : <Icon name="create-outline" size={14} color={colors.muted} />}
+        {author ? <Avatar person={author} size={22} /> : <Icon name="create-outline" size={16} color={colors.muted} />}
         <Text style={styles.noteMeta}>
           {author ? `${author.name} · ` : ''}
           {entry.happenedAt ? localTime(entry.happenedAt, entry.tzOffsetMin) : 'Note'}
         </Text>
-        {entry.location ? <Icon name="location-outline" size={13} color={colors.muted} /> : null}
+        {entry.location ? <Icon name="location-outline" size={15} color={colors.muted} /> : null}
       </View>
-      {entry.body ? <Markdown text={entry.body} /> : <Text style={styles.muted}>Empty note</Text>}
+      {entry.body ? <Markdown text={entry.body} numberOfLines={4} /> : <Text style={styles.muted}>Empty note</Text>}
+      {attached.length ? (
+        <View style={styles.noteThumbs}>
+          {attached.slice(0, 4).map((id) => (
+            <MediaTile key={id} mediaId={id} style={styles.noteThumb} />
+          ))}
+          {attached.length > 4 ? <Text style={styles.muted}>+{attached.length - 4}</Text> : null}
+        </View>
+      ) : null}
     </Pressable>
+  );
+}
+
+function AddSong({ tripId, day, meId }: { tripId: UUID; day: string; meId: UUID | null }) {
+  const [title, setTitle] = useState('');
+  const [artist, setArtist] = useState('');
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const add = async () => {
+    if (!title.trim()) return;
+    setError(null);
+    try {
+      await getRepos().songsRepo.create({ tripId, day, title, artist, url: url || null, addedById: meId });
+      setTitle('');
+      setArtist('');
+      setUrl('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={styles.songRow}>
+        <View style={{ flex: 1.3 }}>
+          <Input
+            value={title}
+            onChangeText={setTitle}
+            placeholder="Song title"
+            accessibilityLabel="Song title"
+            onSubmitEditing={() => void add()}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Input
+            value={artist}
+            onChangeText={setArtist}
+            placeholder="Artist"
+            accessibilityLabel="Artist"
+            onSubmitEditing={() => void add()}
+          />
+        </View>
+      </View>
+      <View style={styles.songRow}>
+        <View style={{ flex: 1 }}>
+          <Input value={url} onChangeText={setUrl} placeholder="Link (optional)" autoCapitalize="none" accessibilityLabel="Song link" />
+        </View>
+        <Button title="Add song" icon="add" onPress={() => void add()} disabled={!title.trim()} />
+      </View>
+      {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
+    </View>
+  );
+}
+
+function CoverPicker({
+  visible,
+  photos,
+  current,
+  onClose,
+  onPick,
+}: {
+  visible: boolean;
+  photos: Media[];
+  current: UUID | null;
+  onClose: () => void;
+  onPick: (id: UUID | null) => void;
+}) {
+  const { width, height } = useWindowDimensions();
+  const boxWidth = Math.min(720, width - 24);
+  const cols = boxWidth > 520 ? 5 : 3;
+  const tile = Math.floor((boxWidth - 32 - 8 * (cols - 1)) / cols);
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.modalBack}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <View style={[styles.modal, { width: boxWidth, maxHeight: height - 60 }]}>
+          <View style={styles.modalHead}>
+            <Text style={styles.modalTitle}>Choose the day’s cover</Text>
+            <IconButton icon="close" label="Close" onPress={onClose} background={colors.chip} />
+          </View>
+          <ScrollView contentContainerStyle={[styles.grid, { gap: 8, padding: 16 }]}>
+            {photos.map((m) => (
+              <MediaThumb key={m.id} media={m} size={tile} selected={m.id === current} onPress={() => onPick(m.id)} />
+            ))}
+          </ScrollView>
+          <View style={{ padding: 16, paddingTop: 0 }}>
+            <Button title="Use the first photo" onPress={() => onPick(null)} />
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: 'center', justifyContent: 'center' },
-  header: {
+  cover: { width: '100%', backgroundColor: colors.paper, overflow: 'hidden' },
+  coverShade: { position: 'absolute', left: 0, right: 0, top: 0, height: 90, backgroundColor: 'rgba(30,20,12,0.18)' },
+  coverTop: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', gap: 8 },
+  coverBtn: {
+    position: 'absolute',
+    right: 16,
+    bottom: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 6,
+    backgroundColor: 'rgba(255,250,242,0.92)',
     paddingHorizontal: 12,
-    paddingBottom: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    paddingVertical: 7,
+    borderRadius: 16,
   },
-  dayBadge: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  dayBadgeText: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  title: { fontSize: 19, fontWeight: '800', color: colors.text },
-  subtitle: { fontSize: 13, color: colors.muted },
-  filterBar: { flexGrow: 0, flexShrink: 0, minHeight: 52 },
-  filters: { gap: 6, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center' },
-  filterLabel: { fontSize: 12, fontWeight: '700', color: colors.muted },
-  columns: { flex: 1, flexDirection: 'row' },
-  pad: { padding: 12 },
-  side: { padding: 12, gap: 14 },
+  coverBtnText: { fontSize: 15, fontWeight: '600', color: colors.text },
+  titleArea: { width: '100%', alignSelf: 'center', paddingHorizontal: 24, gap: 6, marginTop: -32, marginBottom: 20 },
+  badge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 4,
+    borderColor: colors.bg,
+    marginBottom: 6,
+  },
+  badgeText: { color: '#fff', fontWeight: '800', fontSize: 26 },
+  title: { fontSize: 32, fontWeight: '700', color: colors.text, fontFamily: fonts.serif, lineHeight: 38 },
+  tripLink: { fontSize: 17, fontWeight: '700', color: colors.accent },
+  meta: { fontSize: 16, color: colors.muted },
+  people: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 4 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  personText: { fontSize: 16, fontWeight: '600', color: colors.text },
+  filters: { gap: 8, alignItems: 'center', paddingTop: 6 },
+  filterLabel: { fontSize: 15, fontWeight: '700', color: colors.muted },
+  columns: { width: '100%', alignSelf: 'center', flexDirection: 'row', gap: 24, paddingHorizontal: 24, alignItems: 'flex-start' },
+  narrow: { paddingHorizontal: 16, gap: 26 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  mapCard: { height: 240, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: '#e6e3dd', justifyContent: 'center' },
-  noMap: { textAlign: 'center' },
+  mapCard: { height: 230, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.paper, ...shadow },
   mini: {
     position: 'absolute',
     right: 12,
     borderRadius: radius.lg,
     overflow: 'hidden',
     borderWidth: 3,
-    borderColor: '#fff',
-    backgroundColor: '#e6e3dd',
-    shadowColor: '#000',
+    borderColor: colors.card,
+    backgroundColor: colors.paper,
+    ...shadow,
     shadowOpacity: 0.25,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 2 },
     elevation: 10,
   },
   miniClose: { position: 'absolute', right: 8, top: 8 },
-  muted: { color: colors.muted, fontSize: 13 },
-  boardBox: { gap: 8 },
-  note: { backgroundColor: colors.card, borderRadius: radius.md, padding: 12, gap: 6, borderLeftWidth: 4 },
+  muted: { color: colors.muted, fontSize: 15 },
+  songsCard: {
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    padding: 14,
+    gap: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    ...shadow,
+  },
+  songRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  note: {
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    padding: 14,
+    gap: 8,
+    borderLeftWidth: 4,
+    ...shadow,
+  },
   noteHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  noteMeta: { fontSize: 12, color: colors.muted, fontWeight: '600' },
+  noteMeta: { fontSize: 15, color: colors.muted, fontWeight: '600' },
+  noteThumbs: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  noteThumb: { width: 54, height: 54, borderRadius: 8 },
+  modalBack: { flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center' },
+  modal: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden' },
+  modalHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    paddingBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  modalTitle: { flex: 1, fontSize: 21, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
 });

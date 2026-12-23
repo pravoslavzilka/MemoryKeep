@@ -38,6 +38,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.border,
   },
-  on: { borderColor: colors.accent, backgroundColor: '#fff4e6' },
-  emoji: { fontSize: 22 },
+  on: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  emoji: { fontSize: 26 },
 });

@@ -16,6 +16,8 @@ import { useMembers } from '@/hooks/useMembers';
 import { useMediaUrl } from '@/hooks/useMediaUrl';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { confirm } from '@/lib/confirm';
+import { downloadMedia, isHeic, type DownloadKind } from '@/lib/download';
+import { localDay } from '@/domain/time';
 import { getRepos } from '@/repos';
 
 export default function Viewer() {
@@ -234,6 +236,23 @@ function Info({
   const [caption, setCaption] = useState(media.caption);
   const [picking, setPicking] = useState(false);
   const [choosingBy, setChoosingBy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const day = media.takenAt ? localDay(media.takenAt, media.tzOffsetMin) : null;
+  const viewable = media.kind === 'photo' && media.status === 'ready' && !media.statusReason;
+
+  const download = async (kind: DownloadKind) => {
+    setNotice(null);
+    try {
+      setNotice(await downloadMedia(media, kind));
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const setDayCover = async () => {
+    if (!day) return;
+    await getRepos().daysRepo.setCover(media.tripId, day, media.id);
+    setNotice('Set as the cover of this day');
+  };
   const by = media.addedById ? (byId.get(media.addedById) ?? null) : null;
   const placeBy = media.locationSetById ? byId.get(media.locationSetById) : undefined;
 
@@ -299,17 +318,36 @@ function Info({
           {media.width && media.height ? ` · ${media.width}×${media.height}` : ''}
         </Text>
         <View style={{ flex: 1 }} />
-        {!isCover && media.kind === 'photo' && media.status === 'ready' && !media.statusReason ? (
+      </View>
+      <View style={[styles.infoRow, { flexWrap: 'wrap' }]}>
+        {media.status !== 'failed' ? (
+          <Button title="Download" icon="download-outline" small variant="ghost" onPress={() => void download('original')} tint="#ffe3c2" />
+        ) : null}
+        {isHeic(media) && viewable ? (
           <Button
-            title="Set as cover"
+            title="Download JPEG"
+            icon="download-outline"
+            small
+            variant="ghost"
+            onPress={() => void download('jpeg')}
+            tint="#ffe3c2"
+          />
+        ) : null}
+        {!isCover && viewable ? (
+          <Button
+            title="Trip cover"
             icon="star-outline"
             small
             variant="ghost"
             onPress={() => void tripsRepo.update(media.tripId, { coverMediaId: media.id })}
-            tint="#ffd8a8"
+            tint="#ffe3c2"
           />
         ) : null}
-        {isCover ? <Text style={styles.dim}>★ Cover</Text> : null}
+        {isCover ? <Text style={styles.dim}>★ Trip cover</Text> : null}
+        {viewable && day ? (
+          <Button title="Day cover" icon="image-outline" small variant="ghost" onPress={() => void setDayCover()} tint="#ffe3c2" />
+        ) : null}
+        <View style={{ flex: 1 }} />
         <IconButton
           icon="trash-outline"
           label="Remove from trip"
@@ -319,6 +357,7 @@ function Info({
           size={18}
         />
       </View>
+      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
       <LocationPicker
         visible={picking}
         initial={media.location}
@@ -336,8 +375,8 @@ function Info({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   center: { alignItems: 'center', justifyContent: 'center' },
-  white: { color: '#fff', fontSize: 15, textAlign: 'center' },
-  dim: { color: '#aaa', fontSize: 12 },
+  white: { color: '#fff', fontSize: 17, textAlign: 'center' },
+  dim: { color: '#aaa', fontSize: 14 },
   top: { position: 'absolute', top: 0, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   counter: {
     color: '#fff',
@@ -360,7 +399,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  infoText: { color: '#eee', fontSize: 14, flexShrink: 1 },
-  link: { color: '#ffa94d', fontWeight: '600', fontSize: 14 },
-  caption: { color: '#fff', fontSize: 15, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.3)', paddingVertical: 6, maxHeight: 90 },
+  infoText: { color: '#eee', fontSize: 16, flexShrink: 1 },
+  link: { color: '#ffa94d', fontWeight: '600', fontSize: 16 },
+  notice: { color: '#ffe3c2', fontSize: 15 },
+  caption: { color: '#fff', fontSize: 17, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.3)', paddingVertical: 6, maxHeight: 90 },
 });

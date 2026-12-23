@@ -18,7 +18,7 @@ interface Totals {
   photos: number;
   notes: number;
   places: number;
-  posts: number;
+  songs: number;
 }
 
 export default function MembersScreen() {
@@ -34,7 +34,7 @@ export default function MembersScreen() {
     const t = new Map<string, Totals>();
     const get = (id: string) => {
       let x = t.get(id);
-      if (!x) t.set(id, (x = { trips: 0, photos: 0, notes: 0, places: 0, posts: 0 }));
+      if (!x) t.set(id, (x = { trips: 0, photos: 0, notes: 0, places: 0, songs: 0 }));
       return x;
     };
     for (const l of data?.links ?? []) get(l.personId).trips++;
@@ -43,7 +43,7 @@ export default function MembersScreen() {
       x.photos += c.photos + c.videos;
       x.notes += c.notes;
       x.places += c.places;
-      x.posts += c.posts;
+      x.songs += c.songs;
     }
     return t;
   }, [data]);
@@ -67,7 +67,7 @@ export default function MembersScreen() {
     <ScrollView contentContainerStyle={ui.page} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: 'Members' }} />
       <Text style={ui.muted}>
-        Everyone who travels with you. Members can be added to trips, and photos, notes, places and board posts show who added them.
+        Everyone who travels with you. Members can be added to trips, and photos, notes, places and songs show who added them.
       </Text>
 
       <View style={ui.row}>
@@ -117,7 +117,7 @@ function MemberRow({ person, isMe, totals }: { person: Person; isMe: boolean; to
         t.photos ? plural(t.photos, 'photo') : null,
         t.places ? plural(t.places, 'place') : null,
         t.notes ? plural(t.notes, 'note') : null,
-        t.posts ? plural(t.posts, 'board post') : null,
+        t.songs ? plural(t.songs, 'song') : null,
       ]
         .filter(Boolean)
         .join(' · ')
@@ -171,12 +171,12 @@ function MemberRow({ person, isMe, totals }: { person: Person; isMe: boolean; to
 }
 
 const styles = StyleSheet.create({
-  who: { backgroundColor: '#fff4e6', borderColor: '#ffd8a8' },
+  who: { backgroundColor: colors.accentSoft, borderColor: '#f3c9ad' },
   whoText: { color: colors.text },
   row: { gap: 10 },
   main: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  name: { fontSize: 17, fontWeight: '700', color: colors.text },
-  me: { fontSize: 13, fontWeight: '600', color: colors.accent },
+  name: { fontSize: 19, fontWeight: '700', color: colors.text },
+  me: { fontSize: 15, fontWeight: '600', color: colors.accent },
   colors: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   swatch: { width: 28, height: 28, borderRadius: radius.lg, borderWidth: 3, borderColor: 'transparent' },
   swatchOn: { borderColor: colors.text },

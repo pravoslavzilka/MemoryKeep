@@ -6,15 +6,16 @@ import { LocationPicker } from '@/components/LocationPicker';
 import { Markdown } from '@/components/Markdown';
 import { MemberPicker } from '@/components/members/Avatar';
 import { MediaThumb } from '@/components/MediaThumb';
-import { Button, Chip, Field, Input, SectionTitle, ui } from '@/components/ui';
+import { DateField, OffsetField, TimeField } from '@/components/DateField';
+import { Button, Chip, Field, Icon, IconButton, Input, SectionTitle, ui } from '@/components/ui';
 import { formatCoord, formatDayShort } from '@/domain/format';
 import { centroid } from '@/domain/geo';
 import { formatOffset, localDay, localTime } from '@/domain/time';
-import type { Entry, GeoPoint, Media } from '@/domain/types';
+import type { Entry, GeoPoint, Media, Song } from '@/domain/types';
 import { useMembers } from '@/hooks/useMembers';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { confirm } from '@/lib/confirm';
-import { getRepos } from '@/repos';
+import { getRepos, type SongDraft } from '@/repos';
 import { colors } from '@/theme';
 
 /** Local date + time + offset (minutes) → UTC ISO instant. */
@@ -37,17 +38,19 @@ export default function EntryEditor() {
   const { tripId, entryId, day } = useLocalSearchParams<{ tripId: string; entryId: string; day?: string }>();
   const isNew = entryId === 'new';
   const { data } = useRepoQuery(
-    async ({ entriesRepo, mediaRepo }) => ({
+    async ({ entriesRepo, mediaRepo, songsRepo }) => ({
       entry: isNew ? null : await entriesRepo.get(entryId),
       media: (await mediaRepo.listByTrip(tripId)).filter((m) => m.status !== 'failed'),
+      songs: isNew ? [] : await songsRepo.listByEntry(entryId),
     }),
     [tripId, entryId],
-    { tripId, topics: ['media'] },
+    // Loaded once: later changes must not reset what is being typed.
+    { tripId, topics: [] },
   );
 
   if (!data) return null;
   if (!isNew && !data.entry) return <Text style={{ padding: 24 }}>This note no longer exists.</Text>;
-  return <EntryForm tripId={tripId} entry={data.entry} media={data.media} day={day ?? null} />;
+  return <EntryForm tripId={tripId} entry={data.entry} media={data.media} songs={data.songs} day={day ?? null} />;
 }
 
 /** Initial form values: from the entry, or for a new note from the chosen day / now. */
@@ -67,7 +70,19 @@ function initialValues(entry: Entry | null, media: Media[], day: string | null) 
   return { body: '', date: day ?? localDay(now, off), time: day ? '12:00' : localTime(now, off), offset: formatOffset(off) };
 }
 
-function EntryForm({ tripId, entry, media, day }: { tripId: string; entry: Entry | null; media: Media[]; day: string | null }) {
+function EntryForm({
+  tripId,
+  entry,
+  media,
+  songs: initialSongs,
+  day,
+}: {
+  tripId: string;
+  entry: Entry | null;
+  media: Media[];
+  songs: Song[];
+  day: string | null;
+}) {
   const isNew = entry === null;
   const entryId = entry?.id ?? 'new';
   const [init] = useState(() => initialValues(entry, media, day));
@@ -82,6 +97,10 @@ function EntryForm({ tripId, entry, media, day }: { tripId: string; entry: Entry
   const [onlyDay, setOnlyDay] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [songs, setSongs] = useState<SongDraft[]>(() =>
+    initialSongs.map((x) => ({ id: x.id, title: x.title, artist: x.artist, url: x.url })),
+  );
+  const [song, setSong] = useState({ title: '', artist: '', url: '' });
   const { members, meId } = useMembers();
   // New notes are written by "me" unless someone else is chosen.
   const [author, setAuthor] = useState<string | null | undefined>(entry ? entry.authorId : undefined);
@@ -99,12 +118,14 @@ function EntryForm({ tripId, entry, media, day }: { tripId: string; entry: Entry
     if (date.trim() && off === null) return setError('Time zone must look like +02:00');
     const happenedAt = date.trim() ? toInstant(date, time, off ?? 0) : null;
     if (date.trim() && !happenedAt) return setError('Date must be YYYY-MM-DD and time HH:MM');
+    // A song typed but not yet added counts too.
+    const allSongs = song.title.trim() ? [...songs, { title: song.title, artist: song.artist, url: song.url || null }] : songs;
     setBusy(true);
     try {
-      const { entriesRepo } = getRepos();
+      const { entriesRepo, songsRepo } = getRepos();
       const fields = { body, happenedAt, tzOffsetMin: happenedAt ? off : null, location, mediaIds, authorId };
-      if (isNew) await entriesRepo.create({ tripId, ...fields });
-      else await entriesRepo.update(entryId, fields);
+      const saved = isNew ? await entriesRepo.create({ tripId, ...fields }) : await entriesRepo.update(entryId, fields);
+      await songsRepo.replaceForEntry(tripId, saved.id, happenedAt ? date : null, allSongs, authorId);
       router.back();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -146,20 +167,20 @@ function EntryForm({ tripId, entry, media, day }: { tripId: string; entry: Entry
         </Field>
       ) : null}
 
-      <View style={ui.row}>
-        <View style={{ flex: 1.4 }}>
+      <View style={[ui.row, { flexWrap: 'wrap', alignItems: 'flex-start' }]}>
+        <View style={{ flex: 1.4, minWidth: 200 }}>
           <Field label="Date">
-            <Input value={date} onChangeText={setDate} placeholder="2026-07-14" autoCapitalize="none" />
+            <DateField label="Date" value={date} onChange={setDate} clearable />
           </Field>
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 120 }}>
           <Field label="Time">
-            <Input value={time} onChangeText={setTime} placeholder="12:00" autoCapitalize="none" />
+            <TimeField label="Time" value={time} onChange={setTime} />
           </Field>
         </View>
-        <View style={{ flex: 1 }}>
-          <Field label="UTC offset">
-            <Input value={offset} onChangeText={setOffset} placeholder="+02:00" autoCapitalize="none" />
+        <View style={{ flex: 1, minWidth: 130 }}>
+          <Field label="Time zone">
+            <OffsetField label="Time zone" value={offset} onChange={setOffset} />
           </Field>
         </View>
       </View>
@@ -190,6 +211,66 @@ function EntryForm({ tripId, entry, media, day }: { tripId: string; entry: Entry
           ))}
         </View>
       )}
+
+      <SectionTitle icon="musical-notes">{`Songs (${songs.length})`}</SectionTitle>
+      <Text style={ui.small}>What you listened to — in the car, at the hut, around the fire.</Text>
+      {songs.length ? (
+        <View style={[ui.card, { gap: 10 }]}>
+          {songs.map((x, i) => (
+            <View key={x.id ?? `new-${i}`} style={ui.row}>
+              <Icon name="musical-note" size={18} color={colors.accent} />
+              <Text style={{ flex: 1, fontSize: 17, color: colors.text }} numberOfLines={1}>
+                <Text style={{ fontWeight: '700' }}>{x.title}</Text>
+                {x.artist ? <Text style={{ color: colors.muted }}> — {x.artist}</Text> : null}
+              </Text>
+              {x.url ? <Icon name="link-outline" size={16} color={colors.muted} /> : null}
+              <IconButton
+                icon="close"
+                label={`Remove ${x.title}`}
+                onPress={() => setSongs((l) => l.filter((_, j) => j !== i))}
+                background={colors.chip}
+                size={18}
+              />
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <View style={[ui.row, { flexWrap: 'wrap' }]}>
+        <View style={{ flex: 2, minWidth: 160 }}>
+          <Input
+            value={song.title}
+            onChangeText={(title) => setSong((x) => ({ ...x, title }))}
+            placeholder="Song title"
+            accessibilityLabel="Song title"
+          />
+        </View>
+        <View style={{ flex: 1.5, minWidth: 140 }}>
+          <Input
+            value={song.artist}
+            onChangeText={(artist) => setSong((x) => ({ ...x, artist }))}
+            placeholder="Artist"
+            accessibilityLabel="Artist"
+          />
+        </View>
+        <View style={{ flex: 2, minWidth: 160 }}>
+          <Input
+            value={song.url}
+            onChangeText={(url) => setSong((x) => ({ ...x, url }))}
+            placeholder="Link (optional)"
+            autoCapitalize="none"
+            accessibilityLabel="Song link"
+          />
+        </View>
+        <Button
+          title="Add song"
+          icon="add"
+          disabled={!song.title.trim()}
+          onPress={() => {
+            setSongs((l) => [...l, { title: song.title.trim(), artist: song.artist.trim(), url: song.url.trim() || null }]);
+            setSong({ title: '', artist: '', url: '' });
+          }}
+        />
+      </View>
 
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
       <Button title="Save note" icon="checkmark" variant="primary" onPress={save} busy={busy} />

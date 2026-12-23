@@ -4,7 +4,8 @@ import { ScrollView, Text, View } from 'react-native';
 
 import { TripFormFields, useTripForm } from '@/components/TripForm';
 import { Button, Chip, Field, IconButton, Input, SectionTitle, ui } from '@/components/ui';
-import type { Person, Trip, TripFact } from '@/domain/types';
+import { centroid } from '@/domain/geo';
+import type { GeoPoint, Person, Trip, TripFact } from '@/domain/types';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { confirm } from '@/lib/confirm';
 import { getRepos } from '@/repos';
@@ -13,8 +14,9 @@ import { colors } from '@/theme';
 export default function EditTrip() {
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
   const { data } = useRepoQuery(
-    async ({ tripsRepo, peopleRepo }) => ({
+    async ({ tripsRepo, peopleRepo, mediaRepo }) => ({
       trip: await tripsRepo.get(tripId),
+      center: centroid((await mediaRepo.listGeotagged(tripId)).flatMap((m) => (m.location ? [m.location] : []))),
       people: await peopleRepo.listForTrip(tripId),
       everyone: await peopleRepo.list(),
     }),
@@ -24,10 +26,10 @@ export default function EditTrip() {
 
   if (!data) return null;
   if (!data.trip) return <Text style={{ padding: 24 }}>Trip not found.</Text>;
-  return <EditTripForm trip={data.trip} people={data.people} everyone={data.everyone} />;
+  return <EditTripForm trip={data.trip} people={data.people} everyone={data.everyone} center={data.center} />;
 }
 
-function EditTripForm({ trip, people, everyone }: { trip: Trip; people: Person[]; everyone: Person[] }) {
+function EditTripForm({ trip, people, everyone, center }: { trip: Trip; people: Person[]; everyone: Person[]; center: GeoPoint | null }) {
   const tripId = trip.id;
   const [form, setForm] = useTripForm({
     title: trip.title,
@@ -35,6 +37,7 @@ function EditTripForm({ trip, people, everyone }: { trip: Trip; people: Person[]
     endDate: trip.endDate ?? '',
     description: trip.description,
     icon: trip.icon,
+    place: trip.place ?? '',
   });
   const [facts, setFacts] = useState<TripFact[]>(trip.facts);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +61,7 @@ function EditTripForm({ trip, people, everyone }: { trip: Trip; people: Person[]
         startDate: form.startDate.trim() || null,
         endDate: form.endDate.trim() || null,
         icon: form.icon,
+        place: form.place,
         facts,
       });
       router.back();
@@ -85,7 +89,7 @@ function EditTripForm({ trip, people, everyone }: { trip: Trip; people: Person[]
   return (
     <ScrollView contentContainerStyle={ui.page} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: 'Edit trip' }} />
-      <TripFormFields value={form} onChange={setForm} />
+      <TripFormFields value={form} onChange={setForm} around={center} />
 
       <SectionTitle>People</SectionTitle>
       <View style={ui.wrap}>

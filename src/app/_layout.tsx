@@ -6,7 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { repairHeicPhotos } from '@/media/importQueue';
 import { initRepos } from '@/repos';
-import { colors } from '@/theme';
+import { colors, fonts } from '@/theme';
 
 /** On web the DB file can only be held by one tab (OPFS access handle). */
 function isOpenElsewhere(e: Error): boolean {
@@ -58,6 +58,7 @@ export default function RootLayout() {
           screenOptions={{
             headerTintColor: colors.text,
             headerStyle: { backgroundColor: colors.bg },
+            headerTitleStyle: { fontFamily: fonts.serif, fontSize: 21 },
             contentStyle: { backgroundColor: colors.bg },
             headerBackButtonDisplayMode: 'minimal',
           }}
@@ -68,6 +69,17 @@ export default function RootLayout() {
           <Stack.Screen name="trips/new" options={{ title: 'New trip', presentation: 'modal' }} />
           <Stack.Screen name="members" options={{ title: 'Members' }} />
           <Stack.Screen name="trips/[tripId]/days/[day]" options={{ headerShown: false, title: 'Day' }} />
+          <Stack.Screen
+            name="trips/[tripId]/notes/[entryId]"
+            options={{
+              headerShown: false,
+              title: 'Note',
+              presentation: 'transparentModal',
+              animation: 'fade',
+              contentStyle: { backgroundColor: 'transparent' },
+            }}
+          />
+          <Stack.Screen name="gallery" options={{ title: 'Trips gallery' }} />
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -77,6 +89,6 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
-  title: { fontSize: 17, fontWeight: '600' },
+  title: { fontSize: 19, fontWeight: '600' },
   detail: { color: '#666', textAlign: 'center' },
 });

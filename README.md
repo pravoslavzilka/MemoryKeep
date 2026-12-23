@@ -16,33 +16,42 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`.
 
 ## What's in v0
 
-- **Home**: map centred on Slovakia (button to show all trips), one pin per trip with its icon,
-  filter by year and by member. Search bar: finds **places** (online geocoder, see below) and shows
-  the trips with photos/notes there, plus a **full-text** search over titles, descriptions, facts,
-  notes, captions, board posts and member names (accents ignored). The bottom panel has
-  **Recent trips** and **Statistics** (totals, most active member, member leaderboard, highlights).
-- **Members**: add/rename/recolour/remove; pick who "you" are on this device. Every trip card and
-  trip shows who was there and who added the photos, places, notes and board posts.
-- **Trip**: map zooms to the trip, pins coloured per day, a line per day, an icon per trip;
-  "Photos by" filter for one member. Pull-up panel: description, facts, who was there, added by,
-  then the timeline by day. On wide screens a **day board** sits on the right (posts per day).
-- **Day screen** (`Open day`): mostly the photo gallery, with the day's notes and board; the map is a
-  small widget (tap to enlarge). Previous/next day and the "Photos by" filter.
-- **Import**: many photos/videos at once, with "Photos by" (who took them); reads EXIF time, time zone
-  and GPS; keeps the original, makes thumbnail + preview (video poster); asks before re-importing
-  duplicates; one bad file never stops the rest. **HEIC** is converted to JPEG previews in the
-  browser (`heic-to`, libheif in WebAssembly); the original HEIC is kept unchanged.
-- **Viewer**: swipe/arrow keys, pinch/double-tap zoom, video playback, caption, set location, set
-  cover, change who took the photo.
-- **Notes**: Markdown, author, local date/time with UTC offset, place (pick on map or current
-  location), attach photos of that day.
+- **Home**: map centred on Slovakia (button to show all trips), one pin per trip with its icon.
+  On wide screens a resizable side panel holds search, year/member filters, **Recent trips**, a
+  **Trips gallery** button and **Statistics**; on phones the same content is a pull-up sheet.
+  Search finds **places** (online geocoder, see below) and runs a **full-text** search over titles,
+  locations, descriptions, facts, notes, captions, songs and member names (accents ignored).
+- **Trips gallery**: every trip as a card (cover, a strip of preview photos, location, dates,
+  members, who added what), grouped by year.
+- **Members**: add/rename/recolour/remove; pick who "you" are on this device.
+- **Trip**: map zooms to the trip, pins coloured per day. Next to it (drag the divider to resize) or
+  in a pull-up sheet on phones: the trip overview (cover, title, location, dates, description,
+  facts, who was there, added by, soundtrack), a "Photos by" filter, then one **card per day** with a
+  few preview photos, who took them, and how many notes and songs.
+- **Day screen**: a Notion-style **cover photo** (change it from the day's photos, or "Day cover"
+  in the viewer), then mostly the photo gallery, with the day's notes, songs and a small map.
+- **Notes**: open as a card (text, attached photos, songs, place on a small map) with "Edit note".
+  The editor has calendar date/time pickers, a time-zone picker, author, place, photos and **songs**.
+- **Songs**: what you listened to (title, artist, optional link), per day or per note.
+- **Import**: many photos/videos at once, with "Photos by"; reads EXIF time, time zone and GPS;
+  keeps the original, makes thumbnail + preview; HEIC is converted in the browser (`heic-to`).
+- **Viewer**: swipe/arrow keys, zoom, video, caption, location, who took it, trip cover, day cover,
+  **Download** (original; plus "Download JPEG" for HEIC). On phones it saves to the photo library.
+- All date fields use calendar pickers (browser date/time inputs on web, the system picker on
+  iOS/Android).
 
 ### Privacy note: place search
 Place search uses the public **Photon** geocoder (photon.komoot.io, OpenStreetMap data). Only the
 typed search text is sent — no trips, photos or member data. Full-text search runs on the device.
 The URL is `GEOCODER_URL` in `src/config.ts`.
+"Suggest from photos" in the trip editor (only when tapped) sends the rough centre of the trip's
+photos, rounded to about 1 km, to the same service to get a place name (`REVERSE_GEOCODER_URL`).
 
 ### Known limits
+- The per-day "board" from the previous version is hidden; its posts stay in the database
+  (`day_posts`) and nothing was deleted.
+- `@react-native-community/datetimepicker` is a native module: iOS/Android need a new development
+  build before the date pickers work there.
 - Native (iOS/Android) shows trip pins without the emoji icon (web only for now), and the native
   builds have not been run on a device yet (their JS bundles do build).
 - On native, exifr's ES5 build is used (`src/media/exifr.ts`) because Hermes cannot compile the
@@ -51,7 +60,7 @@ The URL is `GEOCODER_URL` in `src/config.ts`.
 ## Architecture (short)
 
 - `src/app/` — Expo Router screens. They only use `@/repos` (enforced by ESLint).
-- `src/repos/` — `tripsRepo`, `mediaRepo`, `entriesRepo`, `peopleRepo`, `boardRepo`, plus
+- `src/repos/` — `tripsRepo`, `mediaRepo`, `entriesRepo`, `peopleRepo`, `songsRepo`, `daysRepo`, `boardRepo`, plus
   read-only `statsRepo`/`searchRepo` and the device-only `settingsRepo` (never synced). All data and file
   access goes through here; sync (`// SYNC:`) and encryption (`// E2E:`) plug in here later.
 - `src/db/` — Drizzle schema + migrations on expo-sqlite, via Drizzle's async proxy driver.

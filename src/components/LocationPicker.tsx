@@ -92,9 +92,9 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     gap: 2,
   },
-  title: { fontSize: 16, fontWeight: '700', color: colors.text },
-  coord: { fontSize: 13, color: colors.muted },
-  error: { fontSize: 13, color: colors.danger },
+  title: { fontSize: 17, fontWeight: '700', color: colors.text },
+  coord: { fontSize: 15, color: colors.muted },
+  error: { fontSize: 15, color: colors.danger },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 12, gap: 8, backgroundColor: 'rgba(255,255,255,0.94)' },
   row: { flexDirection: 'row', gap: 8 },
 });

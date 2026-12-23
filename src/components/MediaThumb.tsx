@@ -58,9 +58,9 @@ export function MediaThumb({ media, size, onPress, selected }: { media: Media; s
 }
 
 const styles = StyleSheet.create({
-  tile: { backgroundColor: '#e6e3dd', overflow: 'hidden', borderRadius: 4 },
+  tile: { backgroundColor: colors.paper, overflow: 'hidden', borderRadius: 4 },
   placeholder: { alignItems: 'center', justifyContent: 'center', padding: 4, gap: 4 },
-  note: { fontSize: 10, color: colors.muted, textAlign: 'center' },
+  note: { fontSize: 12, color: colors.muted, textAlign: 'center' },
   badge: {
     position: 'absolute',
     left: 4,
@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     paddingVertical: 1,
   },
-  badgeText: { color: '#fff', fontSize: 11, fontWeight: '600' },
+  badgeText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   captionDot: { position: 'absolute', right: 5, top: 5, width: 7, height: 7, borderRadius: 4, backgroundColor: '#fff' },
   check: {
     position: 'absolute',

@@ -102,17 +102,17 @@ function inline(text: string): ReactNode[] {
 
 const styles = StyleSheet.create({
   root: { gap: 8 },
-  p: { fontSize: 15, lineHeight: 22, color: colors.text },
+  p: { fontSize: 17, lineHeight: 22, color: colors.text },
   h: { color: colors.text, fontWeight: '700' },
-  h1: { fontSize: 20 },
-  h2: { fontSize: 18 },
-  h3: { fontSize: 16 },
+  h1: { fontSize: 22 },
+  h2: { fontSize: 20 },
+  h3: { fontSize: 17 },
   b: { fontWeight: '700' },
   i: { fontStyle: 'italic' },
   code: { fontFamily: 'monospace', backgroundColor: '#ecebe7' },
   link: { color: '#1971c2', textDecorationLine: 'underline' },
   list: { gap: 4 },
   li: { flexDirection: 'row', gap: 8 },
-  bullet: { width: 18, fontSize: 15, lineHeight: 22, color: colors.muted, textAlign: 'right' },
+  bullet: { width: 18, fontSize: 17, lineHeight: 22, color: colors.muted, textAlign: 'right' },
   liText: { flex: 1 },
 });

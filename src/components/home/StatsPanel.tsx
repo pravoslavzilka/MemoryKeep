@@ -6,7 +6,7 @@ import { formatDayLong, plural } from '@/domain/format';
 import type { MemberStat, Overview } from '@/domain/stats';
 import type { Person, UUID } from '@/domain/types';
 import type { TripSummary } from '@/repos';
-import { colors, radius } from '@/theme';
+import { colors, fonts, radius, shadow } from '@/theme';
 
 import { Avatar } from '../members/Avatar';
 import { Icon, SectionTitle, type IconName } from '../ui';
@@ -43,7 +43,7 @@ export function StatsPanel({
         <Big icon="images-outline" value={fmtInt(o.photos + o.videos)} label="photos & videos" />
         <Big icon="trail-sign-outline" value={fmtInt(o.km)} label="km between places" />
         <Big icon="create-outline" value={fmtInt(o.notes)} label="notes" />
-        <Big icon="chatbubbles-outline" value={fmtInt(o.posts)} label="board posts" />
+        <Big icon="musical-notes-outline" value={fmtInt(o.songs)} label={o.songs === 1 ? 'song' : 'songs'} />
       </View>
 
       {top ? (
@@ -141,7 +141,7 @@ function memberLine(m: MemberStat): string {
     m.photos + m.videos ? plural(m.photos + m.videos, 'photo') : null,
     m.places ? plural(m.places, 'place') : null,
     m.notes ? plural(m.notes, 'note') : null,
-    m.posts ? plural(m.posts, 'post') : null,
+    m.songs ? plural(m.songs, 'song') : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -180,41 +180,43 @@ const styles = StyleSheet.create({
     flexBasis: 110,
     backgroundColor: colors.card,
     borderRadius: radius.md,
-    padding: 10,
+    padding: 12,
     gap: 2,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+    ...shadow,
   },
-  bigValue: { fontSize: 22, fontWeight: '800', color: colors.text },
-  bigLabel: { fontSize: 12, color: colors.muted },
+  bigValue: { fontSize: 28, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
+  bigLabel: { fontSize: 14, color: colors.muted },
   star: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 12,
     borderRadius: radius.md,
-    backgroundColor: '#fff4e6',
+    backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: '#ffd8a8',
+    borderColor: '#f3c9ad',
   },
-  starLabel: { fontSize: 11, fontWeight: '800', color: colors.accent, letterSpacing: 0.6 },
-  starName: { fontSize: 19, fontWeight: '800', color: colors.text },
-  trophy: { fontSize: 30 },
+  starLabel: { fontSize: 13, fontWeight: '800', color: colors.accent, letterSpacing: 0.6 },
+  starName: { fontSize: 24, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
+  trophy: { fontSize: 32 },
   card: {
     backgroundColor: colors.card,
-    borderRadius: radius.md,
-    padding: 12,
-    gap: 10,
+    borderRadius: radius.lg,
+    padding: 16,
+    gap: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+    ...shadow,
   },
   member: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rank: { width: 16, fontWeight: '800', color: colors.muted, textAlign: 'center' },
   memberName: { fontWeight: '700', color: colors.text },
-  barTrack: { height: 6, borderRadius: 3, backgroundColor: '#f1efea', overflow: 'hidden' },
+  barTrack: { height: 6, borderRadius: 3, backgroundColor: colors.paper, overflow: 'hidden' },
   bar: { height: 6, borderRadius: 3 },
-  small: { fontSize: 12, color: colors.muted },
+  small: { fontSize: 14, color: colors.muted },
   highlight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  hlLabel: { fontSize: 12, color: colors.muted },
-  hlValue: { fontSize: 14, fontWeight: '600', color: colors.text },
+  hlLabel: { fontSize: 14, color: colors.muted },
+  hlValue: { fontSize: 16, fontWeight: '600', color: colors.text },
 });

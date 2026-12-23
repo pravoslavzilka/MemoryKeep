@@ -1,54 +1,54 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet, type SheetSnap } from '@/components/BottomSheet';
 import { clampPadding, Map, type MapLabel, type MapLine, type MapPoint } from '@/components/Map';
 import { Markdown } from '@/components/Markdown';
-import { TripTimeline, type TripTimelineHandle } from '@/components/trips/TripTimeline';
-import { MemberChip } from '@/components/members/Avatar';
-import { DayBoard } from '@/components/trips/DayBoard';
-import { Chip, Empty, Icon, IconButton } from '@/components/ui';
-import { formatDateRange, formatDayLong, formatDayShort, formatMoment, plural } from '@/domain/format';
+import { SplitView } from '@/components/SplitView';
+import { DayCard } from '@/components/trips/DayCard';
+import { TripOverview } from '@/components/trips/TripOverview';
+import { Button, Chip, Empty, Icon, IconButton, SectionTitle } from '@/components/ui';
+import { formatMoment } from '@/domain/format';
 import { boundsOf, buildDayTracks, buildTimeline, filterTimeline } from '@/domain/timeline';
-import type { DayPost, Entry, ISODate, Media, Person, UUID } from '@/domain/types';
+import type { Entry, ISODate, Media, UUID } from '@/domain/types';
 import { useMediaUrl } from '@/hooks/useMediaUrl';
 import { useMembers } from '@/hooks/useMembers';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { useUi } from '@/state/uiStore';
-import { colors, dayColor, radius } from '@/theme';
+import { colors, dayColor, fonts, radius, shadow } from '@/theme';
 
-/** Side board panel from this width. */
-const WIDE = 1000;
-const BOARD_WIDTH = 360;
+/** Side panel + map from this width; below it a pull-up sheet over the map. */
+const WIDE = 900;
 
 export default function TripScreen() {
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const wide = width >= WIDE;
   const [snap, setSnap] = useState<SheetSnap>('half');
   const [selected, setSelected] = useState<string | null>(null);
-  const timeline = useRef<TripTimelineHandle>(null);
+  const [panelWidth, setPanelWidth] = useState(0);
   const { focusedDay, setFocusedDay } = useUi();
   const [byPerson, setByPerson] = useState<UUID | null>(null);
-  const { members, meId, byId } = useMembers();
-  const wide = width >= WIDE;
+  const { members, byId } = useMembers();
 
   useEffect(() => setFocusedDay(null), [tripId, setFocusedDay]);
 
   const { data, loading } = useRepoQuery(
-    async ({ tripsRepo, mediaRepo, entriesRepo, peopleRepo, boardRepo, statsRepo }) => {
-      const [trip, media, entries, people, posts, contributions] = await Promise.all([
+    async ({ tripsRepo, mediaRepo, entriesRepo, peopleRepo, statsRepo, songsRepo, daysRepo }) => {
+      const [trip, media, entries, people, contributions, songs, days] = await Promise.all([
         tripsRepo.get(tripId),
         mediaRepo.listByTrip(tripId),
         entriesRepo.listByTrip(tripId),
         peopleRepo.listForTrip(tripId),
-        boardRepo.listByTrip(tripId),
         statsRepo.contributions(tripId),
+        songsRepo.listByTrip(tripId),
+        daysRepo.listByTrip(tripId),
       ]);
-      return { trip, media, entries, people, posts, contributions };
+      return { trip, media, entries, people, contributions, songs, days };
     },
     [tripId],
     { tripId },
@@ -63,20 +63,24 @@ export default function TripScreen() {
         : allDays,
     [allDays, byPerson],
   );
-  const postsByDay = useMemo(() => {
-    const m = new globalThis.Map<ISODate, DayPost[]>();
-    for (const p of data?.posts ?? []) m.set(p.day, [...(m.get(p.day) ?? []), p]);
-    return m;
-  }, [data]);
-  // Members to filter by: those on the trip plus anyone who added something.
   const filterMembers = useMemo(() => {
     const ids = new Set<UUID>([...(data?.people ?? []).map((p) => p.id), ...(data?.contributions ?? []).map((c) => c.personId)]);
     return members.filter((p) => ids.has(p.id));
   }, [data, members]);
+  const coverOf = useMemo(() => {
+    const m = new globalThis.Map<ISODate, UUID | null>();
+    for (const d of data?.days ?? []) m.set(d.day, d.coverMediaId);
+    return m;
+  }, [data]);
+  const songsOn = useMemo(() => {
+    const m = new globalThis.Map<ISODate, number>();
+    for (const s of data?.songs ?? []) if (s.day) m.set(s.day, (m.get(s.day) ?? 0) + 1);
+    return m;
+  }, [data]);
   const tracks = useMemo(() => buildDayTracks(days), [days]);
   const dayOf = useMemo(() => {
-    const m = new globalThis.Map<string, { index: number; day: string | null }>();
-    for (const d of days) for (const i of d.items) m.set(i.kind === 'media' ? i.media.id : i.entry.id, { index: d.index, day: d.day });
+    const m = new globalThis.Map<string, number>();
+    for (const d of days) for (const i of d.items) m.set(i.kind === 'media' ? i.media.id : i.entry.id, d.index);
     return m;
   }, [days]);
 
@@ -93,8 +97,7 @@ export default function TripScreen() {
       labels.push({ id: `label:${t.day}`, lat: first.location.lat, lon: first.location.lon, text: `Day ${t.index + 1}`, color, dim });
     }
     // Geotagged but undated items still belong on the map.
-    const undated = days.find((d) => d.day === null);
-    for (const i of undated?.items ?? []) {
+    for (const i of days.find((d) => d.day === null)?.items ?? []) {
       const loc = i.kind === 'media' ? i.media.location : i.entry.location;
       if (loc)
         points.push({
@@ -109,26 +112,24 @@ export default function TripScreen() {
     return { points, lines, labels };
   }, [tracks, days, focusedDay]);
 
-  const sheetTop = snap === 'full' ? height * 0.08 : snap === 'half' ? height * 0.48 : height - 190;
+  const sheetTop = snap === 'full' ? height * 0.08 : snap === 'half' ? height * 0.48 : height - 170;
   const focusPoints = focusedDay ? points.filter((p) => !p.dim) : points;
   const bounds = boundsOf(focusPoints.map((p) => ({ lat: p.lat, lon: p.lon })));
   const viewport = bounds
     ? {
         bounds,
         maxZoom: 15,
-        key: `${focusedDay ?? 'all'}:${byPerson ?? 'everyone'}:${focusPoints.length > 0}:${snap}:${wide}`,
-        padding: clampPadding(
-          { top: insets.top + 70, left: 40, right: wide ? BOARD_WIDTH + 40 : 40, bottom: Math.max(60, height - sheetTop + 30) },
-          width,
-          height,
-        ),
+        key: `${focusedDay ?? 'all'}:${byPerson ?? 'everyone'}:${focusPoints.length > 0}:${wide ? 'wide' : snap}:${wide ? Math.round(panelWidth / 50) : 0}`,
+        padding: wide
+          ? { top: 60, left: 50, right: 50, bottom: 50 }
+          : clampPadding({ top: insets.top + 70, left: 40, right: 40, bottom: Math.max(60, height - sheetTop + 30) }, width, height),
       }
     : undefined;
 
-  const focus = (day: string | null) => {
-    setFocusedDay(day);
+  const showOnMap = (day: ISODate | null) => {
+    setFocusedDay(day === focusedDay ? null : day);
     setSelected(null);
-    timeline.current?.scrollToDay(day);
+    if (!wide && day && day !== focusedDay) setSnap('peek');
   };
 
   if (!data && loading) return <View style={styles.root} />;
@@ -148,9 +149,72 @@ export default function TripScreen() {
   const selectedEntry = selected ? data.entries.find((e) => e.id === selected) : undefined;
   const datedDays = allDays.filter((d) => d.day !== null);
   const shownCount = days.reduce((n, d) => n + d.media.length, 0);
+  const firstPhoto = data.media.find((m) => m.kind === 'photo' && m.status === 'ready' && !m.statusReason);
+  const coverId = trip.coverMediaId ?? firstPhoto?.id ?? null;
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const cardWidth = wide ? Math.max(300, panelWidth - 40) : width - 32;
 
-  return (
-    <View style={styles.root}>
+  const content = (
+    <View style={{ gap: 14 }}>
+      <TripOverview
+        trip={trip}
+        coverId={coverId}
+        dateRange={{ start: datedDays[0]?.day ?? null, end: datedDays.at(-1)?.day ?? null }}
+        dayCount={datedDays.length}
+        mediaCount={data.media.length}
+        shownCount={shownCount}
+        noteCount={data.entries.length}
+        people={data.people}
+        contributions={data.contributions}
+        songs={data.songs}
+        byId={byId}
+        filterMembers={filterMembers}
+        byPerson={byPerson}
+        onByPerson={setByPerson}
+      />
+      {days.length ? (
+        <SectionTitle
+          icon="calendar"
+          right={focusedDay ? <Chip label="Show whole trip" onPress={() => showOnMap(null)} /> : undefined}
+        >{`Days (${days.filter((d) => d.day).length})`}</SectionTitle>
+      ) : null}
+      {days.map((d) => (
+        <DayCard
+          key={d.day ?? 'undated'}
+          tripId={tripId}
+          day={d}
+          coverId={d.day ? (coverOf.get(d.day) ?? null) : null}
+          songCount={d.day ? (songsOn.get(d.day) ?? 0) : 0}
+          byId={byId}
+          focused={d.day !== null && d.day === focusedDay}
+          onShowOnMap={d.day && tracks.some((t) => t.day === d.day) ? () => showOnMap(d.day) : undefined}
+          width={cardWidth}
+        />
+      ))}
+      {days.length === 0 ? (
+        byPerson ? (
+          <Empty icon="person-outline" title="Nothing from this member" text="Choose “Everyone” to see the whole trip." />
+        ) : (
+          <Empty
+            icon="images-outline"
+            title="Nothing here yet"
+            text="Import photos and videos, or write a note about the trip."
+            action={
+              <Button
+                title="Import photos"
+                icon="cloud-upload-outline"
+                variant="primary"
+                onPress={() => router.push({ pathname: '/trips/[tripId]/import', params: { tripId } })}
+              />
+            }
+          />
+        )
+      ) : null}
+    </View>
+  );
+
+  const map = (
+    <View style={styles.flex}>
       <Map
         style={StyleSheet.absoluteFill}
         points={points}
@@ -160,190 +224,72 @@ export default function TripScreen() {
         viewport={viewport}
         onPointPress={setSelected}
       />
-
-      <View style={[styles.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
-        <IconButton icon="arrow-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-        <View style={{ flex: 1 }} />
-        <IconButton
-          icon="cloud-upload-outline"
-          label="Import photos and videos"
-          onPress={() => router.push({ pathname: '/trips/[tripId]/import', params: { tripId } })}
-        />
-        <IconButton
-          icon="create-outline"
-          label="New note"
-          onPress={() =>
-            router.push({
-              pathname: '/trips/[tripId]/entries/[entryId]',
-              params: { tripId, entryId: 'new', ...(focusedDay ? { day: focusedDay } : {}) },
-            })
-          }
-        />
-        <IconButton
-          icon="settings-outline"
-          label="Edit trip"
-          onPress={() => router.push({ pathname: '/trips/[tripId]/edit', params: { tripId } })}
-        />
-      </View>
-
       {points.length === 0 && data.media.length > 0 ? (
-        <View style={[styles.hint, { top: insets.top + 64 }]} pointerEvents="none">
+        <View style={[styles.hint, { top: wide ? 16 : insets.top + 64 }]} pointerEvents="none">
           <Text style={styles.hintText}>No GPS in these photos yet — set a location in the viewer.</Text>
         </View>
       ) : null}
-
       {selectedMedia || selectedEntry ? (
-        <View style={[styles.popup, { bottom: height - sheetTop + 12 }]}>
+        <View style={[styles.popup, { bottom: wide ? 16 : height - sheetTop + 12 }]}>
           {selectedMedia ? (
-            <MediaPopup media={selectedMedia} dayIndex={dayOf.get(selectedMedia.id)?.index ?? -1} onClose={() => setSelected(null)} />
+            <MediaPopup media={selectedMedia} dayIndex={dayOf.get(selectedMedia.id) ?? -1} onClose={() => setSelected(null)} />
           ) : null}
           {selectedEntry ? (
-            <EntryPopup entry={selectedEntry} dayIndex={dayOf.get(selectedEntry.id)?.index ?? -1} onClose={() => setSelected(null)} />
+            <EntryPopup entry={selectedEntry} dayIndex={dayOf.get(selectedEntry.id) ?? -1} onClose={() => setSelected(null)} />
           ) : null}
         </View>
       ) : null}
+    </View>
+  );
 
+  if (wide) {
+    return (
+      <View style={styles.root}>
+        <SplitView
+          name="trip"
+          initialShare={0.42}
+          minWidth={380}
+          minRest={320}
+          panel={
+            <View style={styles.panel} onLayout={(e) => setPanelWidth(e.nativeEvent.layout.width)}>
+              <View style={[styles.panelBar, { paddingTop: insets.top + 10 }]}>
+                <IconButton icon="arrow-back" label="Back" onPress={back} background={colors.card} />
+                <Text style={styles.panelBarTitle} numberOfLines={1}>
+                  {trip.icon ? `${trip.icon} ` : ''}
+                  {trip.title}
+                </Text>
+              </View>
+              <ScrollView contentContainerStyle={[styles.panelBody, { paddingBottom: insets.bottom + 40 }]}>{content}</ScrollView>
+            </View>
+          }
+        >
+          {map}
+        </SplitView>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.root}>
+      {map}
+      <View style={[styles.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
+        <IconButton icon="arrow-back" label="Back" onPress={back} />
+      </View>
       <BottomSheet
         snap={snap}
         onSnapChange={setSnap}
-        peekHeight={190}
-        right={wide ? BOARD_WIDTH + 12 : 0}
+        peekHeight={170}
         header={
           <View style={styles.sheetHeader}>
-            <Text style={styles.title} numberOfLines={1}>
+            <Text style={styles.sheetTitle} numberOfLines={1}>
               {trip.icon ? `${trip.icon} ` : ''}
               {trip.title}
             </Text>
-            <Text style={styles.subtitle}>
-              {[
-                formatDateRange(trip.startDate, trip.endDate),
-                datedDays.length ? `${datedDays.length} days` : null,
-                byPerson ? `${shownCount} of ${data.media.length} photos & videos` : `${data.media.length} photos & videos`,
-                data.entries.length ? plural(data.entries.length, 'note') : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
-            {datedDays.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayChips}>
-                <Chip label="All days" active={focusedDay === null} onPress={() => focus(null)} />
-                {datedDays.map((d) => (
-                  <Chip
-                    key={d.day}
-                    label={`Day ${d.index + 1} · ${formatDayShort(d.day!)}`}
-                    color={dayColor(d.index)}
-                    active={focusedDay === d.day}
-                    onPress={() => focus(focusedDay === d.day ? null : d.day)}
-                  />
-                ))}
-              </ScrollView>
-            ) : null}
-            {filterMembers.length > 0 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayChips}>
-                <Text style={styles.filterLabel}>Photos by</Text>
-                <Chip label="Everyone" active={byPerson === null} onPress={() => setByPerson(null)} />
-                {filterMembers.map((p) => (
-                  <MemberChip
-                    key={p.id}
-                    person={p}
-                    active={byPerson === p.id}
-                    onPress={() => setByPerson(byPerson === p.id ? null : p.id)}
-                  />
-                ))}
-              </ScrollView>
-            ) : null}
           </View>
         }
       >
-        <TripTimeline
-          ref={timeline}
-          trip={trip}
-          days={days}
-          people={data.people}
-          focusedDay={focusedDay}
-          onFocusDay={focus}
-          bottomInset={insets.bottom}
-          posts={postsByDay}
-          inlineBoard={!wide}
-          members={members}
-          meId={meId}
-          byId={byId}
-          contributions={data.contributions}
-          filtered={byPerson !== null}
-          width={wide ? width - BOARD_WIDTH - 12 : width}
-        />
+        <ScrollView contentContainerStyle={[styles.sheetBody, { paddingBottom: insets.bottom + 40 }]}>{content}</ScrollView>
       </BottomSheet>
-
-      {wide && datedDays.length > 0 ? (
-        <BoardPanel
-          tripId={tripId}
-          days={datedDays.map((d) => ({ day: d.day!, index: d.index }))}
-          focusedDay={focusedDay}
-          postsByDay={postsByDay}
-          members={members}
-          meId={meId}
-          byId={byId}
-          top={insets.top + 60}
-        />
-      ) : null}
-    </View>
-  );
-}
-
-/** Wide screens: the day board as a column on the right. Follows the focused day. */
-function BoardPanel({
-  tripId,
-  days,
-  focusedDay,
-  postsByDay,
-  members,
-  meId,
-  byId,
-  top,
-}: {
-  tripId: UUID;
-  days: { day: ISODate; index: number }[];
-  focusedDay: ISODate | null;
-  postsByDay: Map<ISODate, DayPost[]>;
-  members: Person[];
-  meId: UUID | null;
-  byId: Map<UUID, Person>;
-  top: number;
-}) {
-  const [chosen, setChosen] = useState<ISODate | null>(null);
-  // The panel shows the day focused on the map, else the one picked here, else the first.
-  const day = focusedDay ?? (chosen && days.some((d) => d.day === chosen) ? chosen : days[0]!.day);
-  const index = days.find((d) => d.day === day)?.index ?? 0;
-  const total = [...postsByDay.values()].reduce((n, p) => n + p.length, 0);
-  return (
-    <View style={[styles.board, { top }]}>
-      <View style={styles.boardHead}>
-        <Icon name="chatbubbles-outline" size={18} color={colors.text} />
-        <Text style={styles.boardTitle}>Day board</Text>
-        <Text style={styles.boardCount}>{plural(total, 'post')}</Text>
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.boardDays}>
-        {days.map((d) => (
-          <Chip
-            key={d.day}
-            label={`Day ${d.index + 1}${postsByDay.get(d.day)?.length ? ` · ${postsByDay.get(d.day)!.length}` : ''}`}
-            color={dayColor(d.index)}
-            active={d.day === day}
-            onPress={() => setChosen(d.day)}
-          />
-        ))}
-      </ScrollView>
-      <Pressable onPress={() => router.push({ pathname: '/trips/[tripId]/days/[day]', params: { tripId, day } })}>
-        <Text style={[styles.boardDay, { color: dayColor(index) }]}>
-          Day {index + 1} · {formatDayLong(day)} ›
-        </Text>
-      </Pressable>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-        {(postsByDay.get(day) ?? []).length === 0 ? (
-          <Text style={styles.boardEmpty}>Nothing written for this day yet. Leave a memory, a joke, a tip…</Text>
-        ) : null}
-        <DayBoard key={day} tripId={tripId} day={day} posts={postsByDay.get(day) ?? []} members={members} meId={meId} byId={byId} />
-      </ScrollView>
     </View>
   );
 }
@@ -380,9 +326,9 @@ function EntryPopup({ entry, dayIndex, onClose }: { entry: Entry; dayIndex: numb
   return (
     <Pressable
       style={styles.popupCard}
-      onPress={() => router.push({ pathname: '/trips/[tripId]/entries/[entryId]', params: { tripId: entry.tripId, entryId: entry.id } })}
+      onPress={() => router.push({ pathname: '/trips/[tripId]/notes/[entryId]', params: { tripId: entry.tripId, entryId: entry.id } })}
     >
-      <View style={[styles.popupThumb, { backgroundColor: '#fff' }]}>
+      <View style={[styles.popupThumb, { backgroundColor: colors.card }]}>
         <Icon name="create-outline" size={26} color={dayIndex >= 0 ? dayColor(dayIndex) : colors.muted} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
@@ -399,34 +345,24 @@ function EntryPopup({ entry, dayIndex, onClose }: { entry: Entry; dayIndex: numb
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  flex: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
-  topBar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', gap: 8 },
-  sheetHeader: { paddingHorizontal: 16, paddingBottom: 10, gap: 4 },
-  title: { fontSize: 22, fontWeight: '800', color: colors.text },
-  subtitle: { fontSize: 13, color: colors.muted },
-  dayChips: { gap: 6, paddingTop: 6, alignItems: 'center' },
-  filterLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginRight: 2 },
-  board: {
-    position: 'absolute',
-    right: 12,
-    bottom: 12,
-    width: BOARD_WIDTH,
-    backgroundColor: colors.bg,
-    borderRadius: 16,
-    padding: 12,
-    gap: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 12,
+  panel: { flex: 1, backgroundColor: colors.bg },
+  panelBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
-  boardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  boardTitle: { fontSize: 17, fontWeight: '800', color: colors.text, flex: 1 },
-  boardCount: { fontSize: 12, color: colors.muted },
-  boardDays: { gap: 6 },
-  boardDay: { fontWeight: '700', fontSize: 14 },
-  boardEmpty: { color: colors.muted, fontSize: 13, marginBottom: 8 },
+  panelBarTitle: { flex: 1, fontSize: 19, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
+  panelBody: { padding: 20, maxWidth: 820, width: '100%', alignSelf: 'center' },
+  topBar: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', gap: 8 },
+  sheetHeader: { paddingHorizontal: 16, paddingBottom: 8 },
+  sheetTitle: { fontSize: 22, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
+  sheetBody: { paddingHorizontal: 16, paddingTop: 4 },
   popup: { position: 'absolute', left: 12, right: 12, maxWidth: 520, alignSelf: 'center' },
   popupCard: {
     flexDirection: 'row',
@@ -435,31 +371,29 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: radius.md,
     padding: 10,
-    shadowColor: '#000',
+    ...shadow,
     shadowOpacity: 0.2,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 2 },
     elevation: 6,
   },
   popupThumb: {
-    width: 64,
-    height: 64,
+    width: 68,
+    height: 68,
     borderRadius: radius.sm,
     overflow: 'hidden',
-    backgroundColor: '#e6e3dd',
+    backgroundColor: colors.paper,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  popupDay: { fontSize: 12, fontWeight: '800' },
-  popupText: { fontSize: 14, color: colors.text },
-  popupOpen: { fontSize: 13, color: colors.accent, fontWeight: '600' },
+  popupDay: { fontSize: 14, fontWeight: '800' },
+  popupText: { fontSize: 16, color: colors.text },
+  popupOpen: { fontSize: 15, color: colors.accent, fontWeight: '600' },
   hint: {
     position: 'absolute',
     alignSelf: 'center',
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    backgroundColor: 'rgba(255,250,242,0.95)',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: 12,
   },
-  hintText: { color: colors.muted, fontSize: 13 },
+  hintText: { color: colors.muted, fontSize: 15 },
 });

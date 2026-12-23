@@ -6,7 +6,7 @@ import type { Contribution } from '@/domain/stats';
 import type { Person } from '@/domain/types';
 import type { TripSummary } from '@/repos';
 import { useMediaUrl } from '@/hooks/useMediaUrl';
-import { colors, radius } from '@/theme';
+import { colors, fonts, radius, shadow } from '@/theme';
 
 import { Avatar } from '../members/Avatar';
 import { Icon } from '../ui';
@@ -24,7 +24,7 @@ export function contributionText(contributions: Contribution[], byId: Map<string
     part('Photos', (c) => c.photos + c.videos),
     part('Places', (c) => c.places),
     part('Notes', (c) => c.notes),
-    part('Board', (c) => c.posts),
+    part('Songs', (c) => c.songs),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -86,6 +86,14 @@ export function TripCard({
         <Text style={styles.title} numberOfLines={1}>
           {trip.title}
         </Text>
+        {trip.place ? (
+          <View style={styles.placeRow}>
+            <Icon name="location-outline" size={14} color={colors.accent} />
+            <Text style={styles.place} numberOfLines={1}>
+              {trip.place}
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.meta} numberOfLines={1}>
           {[dates, counts || 'No photos yet', !summary.center && (summary.photoCount || summary.videoCount) ? 'not on map' : null]
             .filter(Boolean)
@@ -117,19 +125,20 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 10,
+    gap: 14,
+    padding: 12,
     backgroundColor: colors.card,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+    ...shadow,
   },
   compact: { shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: 2 }, elevation: 6 },
   cover: {
-    width: 76,
-    height: 76,
-    borderRadius: radius.sm,
-    backgroundColor: '#e6e3dd',
+    width: 88,
+    height: 88,
+    borderRadius: radius.md,
+    backgroundColor: colors.paper,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -147,12 +156,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconText: { fontSize: 15 },
+  iconText: { fontSize: 17 },
   body: { flex: 1, gap: 3 },
-  title: { fontSize: 17, fontWeight: '700', color: colors.text },
-  meta: { fontSize: 13, color: colors.muted },
+  title: { fontSize: 20, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  place: { fontSize: 15, color: colors.accent, fontWeight: '600', flexShrink: 1 },
+  meta: { fontSize: 15, color: colors.muted },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 1 },
   person: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  personName: { fontSize: 13, color: colors.text, fontWeight: '500' },
-  added: { fontSize: 12, color: colors.muted },
+  personName: { fontSize: 15, color: colors.text, fontWeight: '500' },
+  added: { fontSize: 14, color: colors.muted },
 });

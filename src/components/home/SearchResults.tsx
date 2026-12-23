@@ -17,7 +17,8 @@ const KIND: Record<SearchDocKind, { icon: IconName; label: string }> = {
   fact: { icon: 'stats-chart-outline', label: 'Fact' },
   note: { icon: 'create-outline', label: 'Note' },
   caption: { icon: 'image-outline', label: 'Caption' },
-  post: { icon: 'chatbubble-outline', label: 'Board' },
+  song: { icon: 'musical-notes-outline', label: 'Song' },
+  place: { icon: 'location-outline', label: 'Location' },
   member: { icon: 'person-outline', label: 'Member' },
 };
 
@@ -157,7 +158,7 @@ export function SearchResults({
 
 const styles = StyleSheet.create({
   root: { gap: 10 },
-  muted: { color: colors.muted, fontSize: 13 },
+  muted: { color: colors.muted, fontSize: 15 },
   places: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   place: {
     flexDirection: 'row',
@@ -173,14 +174,14 @@ const styles = StyleSheet.create({
   },
   placeOn: { backgroundColor: colors.chipActive, borderColor: colors.chipActive },
   placeText: { flexShrink: 1 },
-  count: { backgroundColor: '#fff4e6', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
-  countText: { fontSize: 11, fontWeight: '700', color: colors.accent },
-  placeName: { fontWeight: '700', color: colors.text, fontSize: 14 },
-  placeDetail: { color: colors.muted, fontSize: 11 },
+  count: { backgroundColor: colors.accentSoft, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
+  countText: { fontSize: 13, fontWeight: '700', color: colors.accent },
+  placeName: { fontWeight: '700', color: colors.text, fontSize: 16 },
+  placeDetail: { color: colors.muted, fontSize: 13 },
   heading: { fontWeight: '700', color: colors.text },
   list: { gap: 8 },
   hits: { gap: 2, marginTop: 2 },
   hit: { flexDirection: 'row', gap: 4, alignItems: 'flex-start' },
-  hitText: { fontSize: 12, color: colors.text, flex: 1 },
+  hitText: { fontSize: 14, color: colors.text, flex: 1 },
   hitKind: { fontWeight: '700', color: colors.muted },
 });

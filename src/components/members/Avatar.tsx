@@ -97,6 +97,6 @@ const styles = StyleSheet.create({
     maxWidth: 200,
   },
   chipActive: { backgroundColor: '#fff', borderColor: colors.chipActive },
-  chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  chipText: { fontSize: 15, fontWeight: '600', color: colors.text },
   suffix: { fontWeight: '400', color: colors.muted },
 });

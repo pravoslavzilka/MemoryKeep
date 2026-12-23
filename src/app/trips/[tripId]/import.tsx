@@ -145,7 +145,7 @@ export default function ImportScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  summary: { fontSize: 15, fontWeight: '600', color: colors.text, marginBottom: 6 },
+  summary: { fontSize: 17, fontWeight: '600', color: colors.text, marginBottom: 6 },
   bar: { height: 8, borderRadius: 4, backgroundColor: '#ebe8e2', overflow: 'hidden', marginBottom: 6 },
   fill: { height: 8, backgroundColor: colors.accent },
   question: { borderColor: '#e67700', borderWidth: 1, gap: 8 },
@@ -160,6 +160,6 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  name: { flex: 1, fontSize: 14, color: colors.text },
-  status: { fontSize: 13, maxWidth: '45%', borderRadius: radius.sm },
+  name: { flex: 1, fontSize: 16, color: colors.text },
+  status: { fontSize: 15, maxWidth: '45%', borderRadius: radius.sm },
 });
