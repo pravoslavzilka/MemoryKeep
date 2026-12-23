@@ -32,9 +32,9 @@ export default function NewTrip() {
 
   return (
     <ScrollView contentContainerStyle={ui.page} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: 'New trip' }} />
+      <Stack.Screen options={{ title: 'Nový výlet' }} />
       <TripFormFields value={value} onChange={setValue} error={error} />
-      <Button title="Create trip" icon="checkmark" variant="primary" onPress={save} busy={busy} disabled={!value.title.trim()} />
+      <Button title="Vytvoriť výlet" icon="checkmark" variant="primary" onPress={save} busy={busy} disabled={!value.title.trim()} />
     </ScrollView>
   );
 }

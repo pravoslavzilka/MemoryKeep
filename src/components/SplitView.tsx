@@ -41,7 +41,7 @@ export function SplitView({ name, panel, children, initialShare = 0.42, minWidth
       <View
         style={[styles.divider, Platform.OS === 'web' ? ({ cursor: 'col-resize' } as object) : null]}
         accessibilityRole="adjustable"
-        accessibilityLabel="Resize panel"
+        accessibilityLabel="Zmeniť veľkosť panelu"
       >
         <View style={styles.grip} />
       </View>

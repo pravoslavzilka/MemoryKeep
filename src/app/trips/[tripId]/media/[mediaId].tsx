@@ -75,8 +75,8 @@ export default function Viewer() {
   if (!item) {
     return (
       <View style={[styles.root, styles.center]}>
-        <Text style={styles.white}>This item is no longer available.</Text>
-        <Button title="Back" onPress={() => router.back()} />
+        <Text style={styles.white}>Táto položka už nie je dostupná.</Text>
+        <Button title="Späť" onPress={() => router.back()} />
       </View>
     );
   }
@@ -114,13 +114,13 @@ export default function Viewer() {
       />
 
       <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
-        <IconButton icon="close" label="Close" onPress={() => router.back()} />
+        <IconButton icon="close" label="Zavrieť" onPress={() => router.back()} />
         <Text style={styles.counter}>
           {index + 1} / {items.length}
         </Text>
         <IconButton
           icon={showInfo ? 'information-circle' : 'information-circle-outline'}
-          label="Toggle details"
+          label="Zobraziť alebo skryť podrobnosti"
           onPress={() => setShowInfo((v) => !v)}
         />
       </View>
@@ -129,12 +129,12 @@ export default function Viewer() {
         <>
           {index > 0 ? (
             <View style={[styles.arrow, { left: 12 }]}>
-              <IconButton icon="chevron-back" label="Previous" onPress={() => go(-1)} />
+              <IconButton icon="chevron-back" label="Predchádzajúca" onPress={() => go(-1)} />
             </View>
           ) : null}
           {index < items.length - 1 ? (
             <View style={[styles.arrow, { right: 12 }]}>
-              <IconButton icon="chevron-forward" label="Next" onPress={() => go(1)} />
+              <IconButton icon="chevron-forward" label="Nasledujúca" onPress={() => go(1)} />
             </View>
           ) : null}
         </>
@@ -178,8 +178,8 @@ function Page({
     return (
       <View style={[styles.center, { width, height, gap: 8, padding: 32 }]}>
         <Icon name="eye-off-outline" size={40} color="#aaa" />
-        <Text style={styles.white}>This HEIC photo could not be converted for display.</Text>
-        <Text style={styles.dim}>The original is stored safely and shows on iPhone, Android and in Safari.</Text>
+        <Text style={styles.white}>Túto HEIC fotku sa nepodarilo previesť na zobrazenie.</Text>
+        <Text style={styles.dim}>Originál je bezpečne uložený a zobrazí sa na iPhone, Androide a v Safari.</Text>
       </View>
     );
   }
@@ -187,7 +187,7 @@ function Page({
     return (
       <View style={[styles.center, { width, height, gap: 8 }]}>
         <Icon name="alert-circle-outline" size={40} color="#f66" />
-        <Text style={styles.white}>Import of {media.originalFilename} failed.</Text>
+        <Text style={styles.white}>Import súboru {media.originalFilename} zlyhal.</Text>
       </View>
     );
   }
@@ -251,7 +251,7 @@ function Info({
   const setDayCover = async () => {
     if (!day) return;
     await getRepos().daysRepo.setCover(media.tripId, day, media.id);
-    setNotice('Set as the cover of this day');
+    setNotice('Nastavené ako titulná fotka dňa');
   };
   const by = media.addedById ? (byId.get(media.addedById) ?? null) : null;
   const placeBy = media.locationSetById ? byId.get(media.locationSetById) : undefined;
@@ -260,7 +260,7 @@ function Info({
     if (caption !== media.caption) void mediaRepo.setCaption(media.id, caption);
   };
   const remove = async () => {
-    if (await confirm('Remove from trip?', `${media.originalFilename} will be hidden from this trip.`, 'Remove', true)) {
+    if (await confirm('Odstrániť z výletu?', `${media.originalFilename} sa v tomto výlete skryje.`, 'Odstrániť', true)) {
       await mediaRepo.softDelete(media.id);
     }
   };
@@ -270,21 +270,21 @@ function Info({
       <View style={styles.infoRow}>
         <Icon name="time-outline" size={16} color="#ddd" />
         <Text style={styles.infoText}>
-          {media.takenAt ? formatMoment(media.takenAt, media.tzOffsetMin) : 'Unknown date'}
-          {media.takenAtSource === 'file' ? '  · estimated from file date' : ''}
+          {media.takenAt ? formatMoment(media.takenAt, media.tzOffsetMin) : 'Neznámy dátum'}
+          {media.takenAtSource === 'file' ? '  · odhadnuté z dátumu súboru' : ''}
         </Text>
       </View>
       <Pressable style={styles.infoRow} onPress={() => setPicking(true)} accessibilityRole="button">
         <Icon name="location-outline" size={16} color="#ddd" />
         <Text style={styles.infoText}>
-          {media.location ? formatCoord(media.location.lat, media.location.lon) : 'No location'}
+          {media.location ? formatCoord(media.location.lat, media.location.lon) : 'Bez miesta'}
           {placeBy ? `  · set by ${placeBy.name}` : ''}
         </Text>
-        <Text style={styles.link}>{media.location ? 'Change' : 'Set location'}</Text>
+        <Text style={styles.link}>{media.location ? 'Zmeniť' : 'Nastaviť miesto'}</Text>
       </Pressable>
       <View style={styles.infoRow}>
         <Icon name="camera-outline" size={16} color="#ddd" />
-        <Text style={styles.infoText}>Photo by</Text>
+        <Text style={styles.infoText}>{media.kind === 'video' ? 'Video od' : 'Fotka od'}</Text>
         {choosingBy ? (
           <View style={{ flex: 1 }}>
             <MemberPicker
@@ -306,7 +306,7 @@ function Info({
         onChangeText={setCaption}
         onBlur={saveCaption}
         onSubmitEditing={saveCaption}
-        placeholder="Add a caption…"
+        placeholder="Pridať popis…"
         placeholderTextColor="#999"
         style={styles.caption}
         multiline
@@ -321,11 +321,11 @@ function Info({
       </View>
       <View style={[styles.infoRow, { flexWrap: 'wrap' }]}>
         {media.status !== 'failed' ? (
-          <Button title="Download" icon="download-outline" small variant="ghost" onPress={() => void download('original')} tint="#ffe3c2" />
+          <Button title="Stiahnuť" icon="download-outline" small variant="ghost" onPress={() => void download('original')} tint="#ffe3c2" />
         ) : null}
         {isHeic(media) && viewable ? (
           <Button
-            title="Download JPEG"
+            title="Stiahnuť JPEG"
             icon="download-outline"
             small
             variant="ghost"
@@ -335,7 +335,7 @@ function Info({
         ) : null}
         {!isCover && viewable ? (
           <Button
-            title="Trip cover"
+            title="Titulná fotka výletu"
             icon="star-outline"
             small
             variant="ghost"
@@ -345,12 +345,12 @@ function Info({
         ) : null}
         {isCover ? <Text style={styles.dim}>★ Trip cover</Text> : null}
         {viewable && day ? (
-          <Button title="Day cover" icon="image-outline" small variant="ghost" onPress={() => void setDayCover()} tint="#ffe3c2" />
+          <Button title="Titulná fotka dňa" icon="image-outline" small variant="ghost" onPress={() => void setDayCover()} tint="#ffe3c2" />
         ) : null}
         <View style={{ flex: 1 }} />
         <IconButton
           icon="trash-outline"
-          label="Remove from trip"
+          label="Odstrániť z výletu"
           onPress={remove}
           color="#ffb4b4"
           background="rgba(255,255,255,0.12)"

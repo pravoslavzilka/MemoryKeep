@@ -15,7 +15,9 @@ export const IMPORT_PROCESS_CONCURRENCY = 2;
 export const HOME_BOUNDS: [number, number, number, number] = [16.83, 47.73, 22.57, 49.61];
 /** Reference point for "farthest trip" (centre of Slovakia). */
 export const HOME_POINT = { lat: 48.67, lon: 19.7 };
-export const HOME_NAME = 'Slovakia';
+export const HOME_NAME = 'Slovensko';
+/** The same name after "od" ("Najďalej od Slovenska"). */
+export const HOME_NAME_FROM = 'Slovenska';
 
 /**
  * Place search (OpenStreetMap data via Photon). Only the typed search text is sent;

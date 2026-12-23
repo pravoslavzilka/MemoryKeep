@@ -70,7 +70,7 @@ export function BottomSheet({ header, children, snap, onSnapChange, peekHeight =
     <Animated.View style={[styles.sheet, { right }, style]}>
       <GestureDetector gesture={pan}>
         <View>
-          <Pressable onPress={cycle} accessibilityRole="button" accessibilityLabel="Resize panel" style={styles.handleArea}>
+          <Pressable onPress={cycle} accessibilityRole="button" accessibilityLabel="Zmeniť veľkosť panelu" style={styles.handleArea}>
             <View style={styles.handle} />
           </Pressable>
           {header}

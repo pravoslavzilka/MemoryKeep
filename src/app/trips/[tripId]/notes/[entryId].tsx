@@ -59,33 +59,33 @@ export default function NoteView() {
 
   return (
     <View style={styles.backdrop}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close note" />
+      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Zavrieť poznámku" />
       <View style={[styles.card, { width: cardWidth, maxHeight: height - insets.top - insets.bottom - 32, borderTopColor: color }]}>
         {!entry ? (
           <View style={styles.pad}>
-            <Text style={styles.body}>This note no longer exists.</Text>
-            <Button title="Close" onPress={close} />
+            <Text style={styles.body}>Táto poznámka už neexistuje.</Text>
+            <Button title="Zavrieť" onPress={close} />
           </View>
         ) : (
           <>
             <View style={styles.head}>
               {author ? <Avatar person={author} size={40} /> : <Icon name="create-outline" size={28} color={color} />}
               <View style={{ flex: 1 }}>
-                <Text style={styles.author}>{author ? author.name : 'Note'}</Text>
-                <Text style={styles.when}>{entry.happenedAt ? formatMoment(entry.happenedAt, entry.tzOffsetMin) : 'No date'}</Text>
+                <Text style={styles.author}>{author ? author.name : 'Poznámka'}</Text>
+                <Text style={styles.when}>{entry.happenedAt ? formatMoment(entry.happenedAt, entry.tzOffsetMin) : 'Bez dátumu'}</Text>
               </View>
-              <IconButton icon="close" label="Close" onPress={close} background={colors.chip} />
+              <IconButton icon="close" label="Zavrieť" onPress={close} background={colors.chip} />
             </View>
             <ScrollView contentContainerStyle={styles.pad}>
               {data.trip ? (
                 <Text style={styles.trip}>
                   {data.trip.icon ? `${data.trip.icon} ` : ''}
                   {data.trip.title}
-                  {dayIndex >= 0 ? <Text style={{ color }}>{`  ·  Day ${dayIndex + 1}`}</Text> : null}
+                  {dayIndex >= 0 ? <Text style={{ color }}>{`  ·  Deň ${dayIndex + 1}`}</Text> : null}
                 </Text>
               ) : null}
 
-              {entry.body ? <Markdown text={entry.body} /> : <Text style={styles.muted}>Nothing written.</Text>}
+              {entry.body ? <Markdown text={entry.body} /> : <Text style={styles.muted}>Nič tu nie je napísané.</Text>}
 
               {media.length ? (
                 <View style={{ gap: 8 }}>
@@ -106,7 +106,7 @@ export default function NoteView() {
 
               {data.songs.length ? (
                 <View style={{ gap: 8 }}>
-                  <Text style={styles.section}>Songs</Text>
+                  <Text style={styles.section}>Piesne</Text>
                   <SongList songs={data.songs} byId={byId} />
                 </View>
               ) : null}
@@ -134,14 +134,14 @@ export default function NoteView() {
 
               <View style={styles.actions}>
                 <Button
-                  title="Edit note"
+                  title="Upraviť poznámku"
                   icon="create-outline"
                   variant="primary"
                   onPress={() => router.push({ pathname: '/trips/[tripId]/entries/[entryId]', params: { tripId, entryId } })}
                 />
                 {day ? (
                   <Button
-                    title="Open the day"
+                    title="Otvoriť deň"
                     icon="calendar-outline"
                     onPress={() => router.push({ pathname: '/trips/[tripId]/days/[day]', params: { tripId, day } })}
                   />

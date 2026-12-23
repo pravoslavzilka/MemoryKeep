@@ -11,9 +11,8 @@ import type { Point } from 'geojson';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { MAP_STYLE_URL } from '@/config';
-
 import { labelsToGeoJSON, linesToGeoJSON, pinToGeoJSON, pointsToGeoJSON } from './geojson';
+import { useMapStyle } from './style';
 import { clusterLayers, labelLayers, lineLayers, pinLayers, pointLayers, SOURCE, TRIP_ICON_LAYER } from './layers';
 import type { MapProps } from './types';
 
@@ -31,6 +30,7 @@ export default function Map(props: MapProps) {
   const labelsData = useMemo(() => labelsToGeoJSON(labels ?? []), [labels]);
   const pinData = useMemo(() => pinToGeoJSON(pin), [pin]);
 
+  const mapStyle = useMapStyle();
   const [initial] = useState(viewport);
   const fittedKey = useRef(viewport?.key);
   useEffect(() => {
@@ -49,7 +49,7 @@ export default function Map(props: MapProps) {
     <View style={[styles.root, props.style]}>
       <MLMap
         style={StyleSheet.absoluteFill}
-        mapStyle={MAP_STYLE_URL}
+        mapStyle={mapStyle as never}
         logo={false}
         attribution
         attributionPosition={{ bottom: 8, left: 8 }}

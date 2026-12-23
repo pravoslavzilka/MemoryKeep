@@ -10,9 +10,9 @@ export { isHeic, type DownloadKind } from './download.types';
 
 export async function downloadMedia(media: Media, kind: DownloadKind = 'original'): Promise<string> {
   const found = await getRepos().mediaRepo.getVariantUrl(media.id, [kind === 'original' ? 'original' : 'preview']);
-  if (!found) throw new Error('This file is not available on this device.');
+  if (!found) throw new Error('Tento súbor nie je na tomto zariadení dostupný.');
   const { status } = await requestPermissionsAsync(true);
-  if (status !== 'granted') throw new Error('Allow MemoryKeep to add photos to save it.');
+  if (status !== 'granted') throw new Error('Povoľte MemoryKeep pridávať fotky, aby sa dala uložiť.');
   await Asset.create(found.url);
-  return 'Saved to your photos';
+  return 'Uložené do vašich fotiek';
 }

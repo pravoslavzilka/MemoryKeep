@@ -65,7 +65,7 @@ export function createEntriesRepo(ctx: RepoContext) {
       .from(media)
       .where(and(inArray(media.id, unique), eq(media.tripId, tripId), isNull(media.deletedAt)));
     if (found.length !== unique.length) {
-      throw new ValidationError('Attached media must belong to the same trip as the entry');
+      throw new ValidationError('Priložené fotky musia patriť k rovnakému výletu ako poznámka');
     }
     return unique;
   }
@@ -98,7 +98,7 @@ export function createEntriesRepo(ctx: RepoContext) {
         .from(trips)
         .where(and(eq(trips.id, input.tripId), isNull(trips.deletedAt)))
         .get();
-      if (!trip) throw new ValidationError(`Entry must belong to an existing trip (${input.tripId})`);
+      if (!trip) throw new ValidationError(`Poznámka musí patriť k existujúcemu výletu (${input.tripId})`);
       const now = ctx.clock();
       const location = normLocation(input.location);
       const row: EntryRow = {

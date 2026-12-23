@@ -34,12 +34,12 @@ export function MemberChip({
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ selected: !!active }}
-      accessibilityLabel={person?.name ?? 'Unknown'}
+      accessibilityLabel={person?.name ?? 'Neznámy'}
       style={[styles.chip, active && styles.chipActive, active && person?.color ? { borderColor: person.color } : null]}
     >
       <Avatar person={person} size={20} />
       <Text style={[styles.chipText, active && { color: colors.text }]} numberOfLines={1}>
-        {person?.name ?? 'Unknown'}
+        {person?.name ?? 'Neznámy'}
         {suffix ? <Text style={styles.suffix}> {suffix}</Text> : null}
       </Text>
     </Pressable>
@@ -52,7 +52,7 @@ export function MemberPicker({
   value,
   onChange,
   allowNone,
-  noneLabel = 'Unknown',
+  noneLabel = 'Neznámy',
 }: {
   members: Person[];
   value: UUID | null;

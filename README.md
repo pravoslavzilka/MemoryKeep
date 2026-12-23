@@ -40,6 +40,14 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`.
 - All date fields use calendar pickers (browser date/time inputs on web, the system picker on
   iOS/Android).
 
+### Language
+
+The whole app is in **Slovak**: screen texts live directly in the components (there is one
+language, so no translation layer). Slovak plurals (1 fotka / 2 fotky / 5 fotiek) and dates
+("Streda 16. júla 2025") come from `src/domain/format.ts`; map labels use the Slovak names in the
+map data where they exist (`src/components/Map/style.ts`). The browser's own date/time inputs
+follow the browser's language, so they show Slovak formats in a Slovak browser.
+
 ### Privacy note: place search
 Place search uses the public **Photon** geocoder (photon.komoot.io, OpenStreetMap data). Only the
 typed search text is sent — no trips, photos or member data. Full-text search runs on the device.

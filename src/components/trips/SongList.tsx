@@ -47,21 +47,21 @@ export function SongList({
                 onPress={() => void Linking.openURL(s.url!)}
                 hitSlop={8}
                 accessibilityRole="link"
-                accessibilityLabel={`Listen to ${s.title}`}
+                accessibilityLabel={`Vypočuť si ${s.title}`}
                 style={styles.play}
               >
                 <Icon name="play" size={14} color="#fff" />
               </Pressable>
             ) : null}
             {onRemove ? (
-              <Pressable onPress={() => onRemove(s)} hitSlop={8} accessibilityLabel={`Remove ${s.title}`}>
+              <Pressable onPress={() => onRemove(s)} hitSlop={8} accessibilityLabel={`Odstrániť ${s.title}`}>
                 <Icon name="close" size={18} color={colors.muted} />
               </Pressable>
             ) : null}
           </View>
         );
       })}
-      {limit && songs.length > limit ? <Text style={styles.meta}>+{songs.length - limit} more</Text> : null}
+      {limit && songs.length > limit ? <Text style={styles.meta}>a ďalšie: {songs.length - limit}</Text> : null}
     </View>
   );
 }

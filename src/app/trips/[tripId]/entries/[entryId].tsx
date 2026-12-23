@@ -49,7 +49,7 @@ export default function EntryEditor() {
   );
 
   if (!data) return null;
-  if (!isNew && !data.entry) return <Text style={{ padding: 24 }}>This note no longer exists.</Text>;
+  if (!isNew && !data.entry) return <Text style={{ padding: 24 }}>Táto poznámka už neexistuje.</Text>;
   return <EntryForm tripId={tripId} entry={data.entry} media={data.media} songs={data.songs} day={day ?? null} />;
 }
 
@@ -115,9 +115,9 @@ function EntryForm({
   const save = async () => {
     setError(null);
     const off = parseOffset(offset);
-    if (date.trim() && off === null) return setError('Time zone must look like +02:00');
+    if (date.trim() && off === null) return setError('Časové pásmo musí vyzerať ako +02:00');
     const happenedAt = date.trim() ? toInstant(date, time, off ?? 0) : null;
-    if (date.trim() && !happenedAt) return setError('Date must be YYYY-MM-DD and time HH:MM');
+    if (date.trim() && !happenedAt) return setError('Dátum musí byť RRRR-MM-DD a čas HH:MM');
     // A song typed but not yet added counts too.
     const allSongs = song.title.trim() ? [...songs, { title: song.title, artist: song.artist, url: song.url || null }] : songs;
     setBusy(true);
@@ -134,7 +134,7 @@ function EntryForm({
   };
 
   const remove = async () => {
-    if (await confirm('Delete note?', 'This note will be removed from the trip.', 'Delete', true)) {
+    if (await confirm('Vymazať poznámku?', 'Poznámka sa z výletu odstráni.', 'Vymazať', true)) {
       await getRepos().entriesRepo.softDelete(entryId);
       router.back();
     }
@@ -144,66 +144,66 @@ function EntryForm({
 
   return (
     <ScrollView contentContainerStyle={ui.page} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: isNew ? 'New note' : 'Edit note' }} />
+      <Stack.Screen options={{ title: isNew ? 'Nová poznámka' : 'Upraviť poznámku' }} />
 
-      <SectionTitle right={<Chip label={preview ? 'Edit' : 'Preview'} onPress={() => setPreview((p) => !p)} />}>Note</SectionTitle>
+      <SectionTitle right={<Chip label={preview ? 'Upraviť' : 'Náhľad'} onPress={() => setPreview((p) => !p)} />}>Poznámka</SectionTitle>
       {preview ? (
         <View style={[ui.card, { minHeight: 120 }]}>
-          {body ? <Markdown text={body} /> : <Text style={ui.muted}>Nothing written yet.</Text>}
+          {body ? <Markdown text={body} /> : <Text style={ui.muted}>Zatiaľ nič nie je napísané.</Text>}
         </View>
       ) : (
         <Input
           value={body}
           onChangeText={setBody}
           multiline
-          placeholder={'Reached the summit at noon…\n\n**Markdown** works: *italic*, # heading, - list'}
+          placeholder={'Na vrchol sme dorazili napoludnie…\n\nFunguje **Markdown**: *kurzíva*, # nadpis, - zoznam'}
           autoFocus={isNew}
         />
       )}
 
       {members.length ? (
-        <Field label="Written by">
+        <Field label="Napísal(a)">
           <MemberPicker members={members} value={authorId} onChange={setAuthor} allowNone />
         </Field>
       ) : null}
 
       <View style={[ui.row, { flexWrap: 'wrap', alignItems: 'flex-start' }]}>
         <View style={{ flex: 1.4, minWidth: 200 }}>
-          <Field label="Date">
-            <DateField label="Date" value={date} onChange={setDate} clearable />
+          <Field label="Dátum">
+            <DateField label="Dátum" value={date} onChange={setDate} clearable />
           </Field>
         </View>
         <View style={{ flex: 1, minWidth: 120 }}>
-          <Field label="Time">
-            <TimeField label="Time" value={time} onChange={setTime} />
+          <Field label="Čas">
+            <TimeField label="Čas" value={time} onChange={setTime} />
           </Field>
         </View>
         <View style={{ flex: 1, minWidth: 130 }}>
-          <Field label="Time zone">
-            <OffsetField label="Time zone" value={offset} onChange={setOffset} />
+          <Field label="Časové pásmo">
+            <OffsetField label="Časové pásmo" value={offset} onChange={setOffset} />
           </Field>
         </View>
       </View>
-      <Text style={ui.small}>Local time where it happened. Leave the date empty for an undated note.</Text>
+      <Text style={ui.small}>Miestny čas, kde sa to stalo. Ak nechcete poznámku datovať, nechajte dátum prázdny.</Text>
 
-      <Field label="Place">
+      <Field label="Miesto">
         <View style={ui.row}>
-          <Text style={[{ flex: 1 }, location ? null : ui.muted]}>
-            {location ? formatCoord(location.lat, location.lon) : 'No location'}
-          </Text>
-          <Button title={location ? 'Change' : 'Pick on map'} icon="location-outline" small onPress={() => setPicking(true)} />
+          <Text style={[{ flex: 1 }, location ? null : ui.muted]}>{location ? formatCoord(location.lat, location.lon) : 'Bez miesta'}</Text>
+          <Button title={location ? 'Zmeniť' : 'Vybrať na mape'} icon="location-outline" small onPress={() => setPicking(true)} />
         </View>
       </Field>
 
       <SectionTitle
         right={
-          date ? <Chip label={onlyDay ? `Only ${formatDayShort(date)}` : 'Whole trip'} onPress={() => setOnlyDay((v) => !v)} /> : undefined
+          date ? <Chip label={onlyDay ? `Len ${formatDayShort(date)}` : 'Celý výlet'} onPress={() => setOnlyDay((v) => !v)} /> : undefined
         }
       >
-        {`Attached photos (${mediaIds.length})`}
+        {`Priložené fotky (${mediaIds.length})`}
       </SectionTitle>
       {shownMedia.length === 0 ? (
-        <Text style={ui.muted}>{media.length ? 'No photos from this day.' : 'Import photos to attach them.'}</Text>
+        <Text style={ui.muted}>
+          {media.length ? 'Z tohto dňa nie sú žiadne fotky.' : 'Najprv importujte fotky, potom ich môžete priložiť.'}
+        </Text>
       ) : (
         <View style={styles.grid}>
           {shownMedia.map((m) => (
@@ -212,8 +212,8 @@ function EntryForm({
         </View>
       )}
 
-      <SectionTitle icon="musical-notes">{`Songs (${songs.length})`}</SectionTitle>
-      <Text style={ui.small}>What you listened to — in the car, at the hut, around the fire.</Text>
+      <SectionTitle icon="musical-notes">{`Piesne (${songs.length})`}</SectionTitle>
+      <Text style={ui.small}>Čo ste počúvali — v aute, na chate, pri ohni.</Text>
       {songs.length ? (
         <View style={[ui.card, { gap: 10 }]}>
           {songs.map((x, i) => (
@@ -226,7 +226,7 @@ function EntryForm({
               {x.url ? <Icon name="link-outline" size={16} color={colors.muted} /> : null}
               <IconButton
                 icon="close"
-                label={`Remove ${x.title}`}
+                label={`Odstrániť ${x.title}`}
                 onPress={() => setSongs((l) => l.filter((_, j) => j !== i))}
                 background={colors.chip}
                 size={18}
@@ -240,29 +240,29 @@ function EntryForm({
           <Input
             value={song.title}
             onChangeText={(title) => setSong((x) => ({ ...x, title }))}
-            placeholder="Song title"
-            accessibilityLabel="Song title"
+            placeholder="Názov piesne"
+            accessibilityLabel="Názov piesne"
           />
         </View>
         <View style={{ flex: 1.5, minWidth: 140 }}>
           <Input
             value={song.artist}
             onChangeText={(artist) => setSong((x) => ({ ...x, artist }))}
-            placeholder="Artist"
-            accessibilityLabel="Artist"
+            placeholder="Interpret"
+            accessibilityLabel="Interpret"
           />
         </View>
         <View style={{ flex: 2, minWidth: 160 }}>
           <Input
             value={song.url}
             onChangeText={(url) => setSong((x) => ({ ...x, url }))}
-            placeholder="Link (optional)"
+            placeholder="Odkaz (nepovinné)"
             autoCapitalize="none"
-            accessibilityLabel="Song link"
+            accessibilityLabel="Odkaz na pieseň"
           />
         </View>
         <Button
-          title="Add song"
+          title="Pridať pieseň"
           icon="add"
           disabled={!song.title.trim()}
           onPress={() => {
@@ -273,8 +273,8 @@ function EntryForm({
       </View>
 
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
-      <Button title="Save note" icon="checkmark" variant="primary" onPress={save} busy={busy} />
-      {!isNew ? <Button title="Delete note" icon="trash-outline" variant="danger" onPress={remove} /> : null}
+      <Button title="Uložiť poznámku" icon="checkmark" variant="primary" onPress={save} busy={busy} />
+      {!isNew ? <Button title="Vymazať poznámku" icon="trash-outline" variant="danger" onPress={remove} /> : null}
 
       <LocationPicker
         visible={picking}

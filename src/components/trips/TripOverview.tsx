@@ -60,7 +60,7 @@ export function TripOverview({
       {showCover ? (
         <View style={styles.coverWrap}>
           {coverId ? (
-            <MediaTile mediaId={coverId} big style={styles.cover} label="Trip cover photo" />
+            <MediaTile mediaId={coverId} big style={styles.cover} label="Titulná fotka výletu" />
           ) : (
             <View style={[styles.cover, styles.noCover]}>
               <Text style={styles.noCoverIcon}>{trip.icon ?? '🗺️'}</Text>
@@ -89,9 +89,9 @@ export function TripOverview({
           <Icon name="calendar-outline" size={17} color={colors.muted} />
           <Text style={styles.meta}>
             {[
-              dates || 'No dates yet',
+              dates || 'Zatiaľ bez dátumov',
               dayCount ? plural(dayCount, 'day') : null,
-              byPerson ? `${shownCount} of ${mediaCount} photos & videos` : `${mediaCount} photos & videos`,
+              byPerson ? `${shownCount} z ${mediaCount} fotiek a videí` : plural(mediaCount, 'media'),
               noteCount ? plural(noteCount, 'note') : null,
             ]
               .filter(Boolean)
@@ -102,20 +102,20 @@ export function TripOverview({
 
       <View style={styles.actions}>
         <Button
-          title="Import"
+          title="Importovať"
           icon="cloud-upload-outline"
           small
           variant="primary"
           onPress={() => router.push({ pathname: '/trips/[tripId]/import', params: { tripId } })}
         />
         <Button
-          title="Note"
+          title="Poznámka"
           icon="create-outline"
           small
           onPress={() => router.push({ pathname: '/trips/[tripId]/entries/[entryId]', params: { tripId, entryId: 'new' } })}
         />
         <Button
-          title="Edit trip"
+          title="Upraviť výlet"
           icon="settings-outline"
           small
           onPress={() => router.push({ pathname: '/trips/[tripId]/edit', params: { tripId } })}
@@ -149,7 +149,7 @@ export function TripOverview({
         <View style={styles.paper}>
           {people.length ? (
             <View style={{ gap: 8 }}>
-              <Text style={styles.boxTitle}>Who was there</Text>
+              <Text style={styles.boxTitle}>Kto tam bol</Text>
               <View style={styles.wrap}>
                 {people.map((p) => (
                   <View key={p.id} style={styles.person}>
@@ -162,7 +162,7 @@ export function TripOverview({
           ) : null}
           {contributors.length ? (
             <View style={{ gap: 8 }}>
-              <Text style={styles.boxTitle}>Added by</Text>
+              <Text style={styles.boxTitle}>Kto čo pridal</Text>
               {contributors.map((c) => (
                 <View key={c.personId} style={styles.line}>
                   <Avatar person={byId.get(c.personId)} size={24} />
@@ -190,7 +190,7 @@ export function TripOverview({
         <View style={styles.paper}>
           <View style={styles.line}>
             <Icon name="musical-notes" size={18} color={colors.accent} />
-            <Text style={styles.boxTitle}>Soundtrack</Text>
+            <Text style={styles.boxTitle}>Čo sme počúvali</Text>
           </View>
           <SongList songs={songs} byId={byId} showDay limit={5} />
         </View>
@@ -198,15 +198,15 @@ export function TripOverview({
 
       {!trip.description && !trip.facts.length && !people.length && !trip.place ? (
         <Chip
-          label="+ Add a location, description, people and facts"
+          label="+ Pridať miesto, popis, ľudí a údaje"
           onPress={() => router.push({ pathname: '/trips/[tripId]/edit', params: { tripId } })}
         />
       ) : null}
 
       {filterMembers.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-          <Text style={styles.filterLabel}>Photos by</Text>
-          <Chip label="Everyone" active={byPerson === null} onPress={() => onByPerson(null)} />
+          <Text style={styles.filterLabel}>Fotky od</Text>
+          <Chip label="Všetci" active={byPerson === null} onPress={() => onByPerson(null)} />
           {filterMembers.map((p) => (
             <MemberChip key={p.id} person={p} active={byPerson === p.id} onPress={() => onByPerson(byPerson === p.id ? null : p.id)} />
           ))}

@@ -13,6 +13,6 @@ export async function checkMember(db: AppDb, id: UUID | null | undefined): Promi
     .from(people)
     .where(and(eq(people.id, id), isNull(people.deletedAt)))
     .get();
-  if (!row) throw new ValidationError(`Unknown member ${id}`);
+  if (!row) throw new ValidationError(`Neznámy člen ${id}`);
   return id;
 }

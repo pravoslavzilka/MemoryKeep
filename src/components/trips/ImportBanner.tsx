@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { plural } from '@/domain/format';
 import { useImport } from '@/media/importQueue';
 import { colors } from '@/theme';
 
@@ -16,12 +17,12 @@ export function ImportBanner({ tripId }: { tripId: string }) {
   const skipped = items.filter((i) => i.status === 'skipped').length;
   const text =
     phase === 'analyzing'
-      ? `Reading ${items.length} files…`
+      ? `Načítava sa: ${plural(items.length, ['súbor', 'súbory', 'súborov'])}…`
       : phase === 'confirm-duplicates'
-        ? 'Some files are already here — tap to choose'
+        ? 'Niektoré súbory tu už sú — ťuknite a vyberte'
         : phase === 'importing'
-          ? `Importing ${done} / ${items.length}…`
-          : `Import finished: ${added} added${skipped ? `, ${skipped} skipped` : ''}${failed ? `, ${failed} failed` : ''}`;
+          ? `Importuje sa ${done} / ${items.length}…`
+          : `Import hotový — pridané: ${added}${skipped ? `, preskočené: ${skipped}` : ''}${failed ? `, chyby: ${failed}` : ''}`;
   return (
     <Pressable onPress={() => router.push({ pathname: '/trips/[tripId]/import', params: { tripId } })} style={styles.banner}>
       <Icon name={phase === 'finished' ? 'checkmark-circle-outline' : 'cloud-upload-outline'} size={18} color={colors.text} />

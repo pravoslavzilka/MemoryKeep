@@ -73,7 +73,7 @@ async function pool<T>(items: T[], n: number, worker: (item: T) => Promise<void>
  */
 export async function startImport(tripId: UUID, files: PickedFile[], addedById: UUID | null = null): Promise<void> {
   const { phase } = useImport.getState();
-  if (phase === 'analyzing' || phase === 'importing') throw new Error('An import is already running');
+  if (phase === 'analyzing' || phase === 'importing') throw new Error('Import už prebieha');
   set({
     tripId,
     phase: 'analyzing',
@@ -105,7 +105,7 @@ export async function startImport(tripId: UUID, files: PickedFile[], addedById: 
   }
 
   const todo = files.filter((f) => meta.has(f.key) && !(skipDuplicates && dupKeys.has(f.key)));
-  for (const f of files) if (skipDuplicates && dupKeys.has(f.key)) setItem(f.key, { status: 'skipped', message: 'Already in this trip' });
+  for (const f of files) if (skipDuplicates && dupKeys.has(f.key)) setItem(f.key, { status: 'skipped', message: 'Už je v tomto výlete' });
   set({ phase: 'importing' });
 
   await pool(todo, IMPORT_PROCESS_CONCURRENCY, (f) => importOne(tripId, f, meta.get(f.key)!, addedById));
@@ -157,7 +157,7 @@ async function importOne(tripId: UUID, f: PickedFile, m: CaptureInfo & { duratio
         reason = 'heic_unsupported_web'; // original stored fine; converting it failed
       } else {
         await mediaRepo.setStatus(media.id, 'failed', 'decode_failed');
-        setItem(f.key, { status: 'failed', message: 'Could not read this image' });
+        setItem(f.key, { status: 'failed', message: 'Obrázok sa nedá načítať' });
         return;
       }
     } else {
@@ -171,7 +171,7 @@ async function importOne(tripId: UUID, f: PickedFile, m: CaptureInfo & { duratio
     }
 
     await mediaRepo.setStatus(media.id, 'ready', reason);
-    setItem(f.key, reason ? { status: 'unsupported', message: 'HEIC: saved, but could not be converted' } : { status: 'done' });
+    setItem(f.key, reason ? { status: 'unsupported', message: 'HEIC: uložené, ale nedá sa previesť' } : { status: 'done' });
   } catch (e) {
     if (mediaId) await mediaRepo.setStatus(mediaId, 'failed', 'storage_failed').catch(() => undefined);
     setItem(f.key, { status: 'failed', message: errorText(e) });

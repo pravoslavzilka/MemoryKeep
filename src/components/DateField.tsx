@@ -28,10 +28,10 @@ export function DateField({ value, onChange, label, min, max, clearable }: DateF
       <View style={styles.row}>
         <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityLabel={label} style={styles.box}>
           <Icon name="calendar-outline" size={18} color={colors.muted} />
-          <Text style={[styles.text, !value && styles.placeholder]}>{value ? formatDayLong(value) : 'Choose a date'}</Text>
+          <Text style={[styles.text, !value && styles.placeholder]}>{value ? formatDayLong(value) : 'Vyberte dátum'}</Text>
         </Pressable>
         {clearable && value ? (
-          <Pressable onPress={() => onChange('')} accessibilityLabel={`Clear ${label}`} hitSlop={8}>
+          <Pressable onPress={() => onChange('')} accessibilityLabel={`Vymazať: ${label}`} hitSlop={8}>
             <Icon name="close-circle" size={20} color={colors.muted} />
           </Pressable>
         ) : null}
@@ -43,6 +43,7 @@ export function DateField({ value, onChange, label, min, max, clearable }: DateF
           display={Platform.OS === 'ios' ? 'inline' : 'default'}
           minimumDate={min ? toDate(min) : undefined}
           maximumDate={max ? toDate(max) : undefined}
+          locale="sk-SK"
           onChange={pick}
         />
       ) : null}
@@ -61,13 +62,14 @@ export function TimeField({ value, onChange, label }: TimeFieldProps) {
     <View style={{ gap: 6 }}>
       <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityLabel={label} style={styles.box}>
         <Icon name="time-outline" size={18} color={colors.muted} />
-        <Text style={[styles.text, !value && styles.placeholder]}>{value || 'Time'}</Text>
+        <Text style={[styles.text, !value && styles.placeholder]}>{value || 'Čas'}</Text>
       </Pressable>
       {open ? (
         <DateTimePicker
           value={new Date(2000, 0, 1, h, m)}
           mode="time"
           is24Hour
+          locale="sk-SK"
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           onChange={pick}
         />

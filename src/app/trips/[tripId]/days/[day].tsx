@@ -90,8 +90,8 @@ export default function DayScreen() {
       <View style={[styles.root, styles.center]}>
         <Empty
           icon="alert-circle-outline"
-          title="Trip not found"
-          action={<Chip label="Back to map" onPress={() => router.replace('/')} />}
+          title="Výlet sa nenašiel"
+          action={<Chip label="Späť na mapu" onPress={() => router.replace('/')} />}
         />
       </View>
     );
@@ -133,23 +133,23 @@ export default function DayScreen() {
       {/* Cover, Notion-style */}
       <View style={[styles.cover, { height: coverHeight }]}>
         {coverId ? (
-          <MediaTile mediaId={coverId} big style={[StyleSheet.absoluteFill, { borderRadius: 0 }]} label="Day cover photo" />
+          <MediaTile mediaId={coverId} big style={[StyleSheet.absoluteFill, { borderRadius: 0 }]} label="Titulná fotka dňa" />
         ) : (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.25 }]} />
         )}
         <View style={styles.coverShade} pointerEvents="none" />
         <View style={[styles.coverTop, { top: insets.top + 12 }]}>
-          <IconButton icon="arrow-back" label="Back to trip" onPress={back} />
+          <IconButton icon="arrow-back" label="Späť na výlet" onPress={back} />
           <View style={{ flex: 1 }} />
           <IconButton
             icon="chevron-back"
-            label="Previous day"
+            label="Predchádzajúci deň"
             onPress={() => prev && go(prev.day!)}
             color={prev ? colors.text : '#c9bba8'}
           />
           <IconButton
             icon="chevron-forward"
-            label="Next day"
+            label="Nasledujúci deň"
             onPress={() => next && go(next.day!)}
             color={next ? colors.text : '#c9bba8'}
           />
@@ -159,10 +159,10 @@ export default function DayScreen() {
             style={styles.coverBtn}
             onPress={() => setChoosingCover(true)}
             accessibilityRole="button"
-            accessibilityLabel="Change cover"
+            accessibilityLabel="Zmeniť titulnú fotku"
           >
             <Icon name="image-outline" size={16} color={colors.text} />
-            <Text style={styles.coverBtnText}>Change cover</Text>
+            <Text style={styles.coverBtnText}>Zmeniť titulnú fotku</Text>
           </Pressable>
         ) : null}
       </View>
@@ -172,7 +172,7 @@ export default function DayScreen() {
           <Text style={styles.badgeText}>{fullDay ? fullDay.index + 1 : '?'}</Text>
         </View>
         <Text style={styles.title} accessibilityRole="header">
-          Day {fullDay ? fullDay.index + 1 : '?'} · {formatDayLong(day)}
+          Deň {fullDay ? fullDay.index + 1 : '?'} · {formatDayLong(day)}
         </Text>
         <Pressable onPress={back} accessibilityRole="link">
           <Text style={styles.tripLink}>
@@ -207,8 +207,8 @@ export default function DayScreen() {
         ) : null}
         {dayMembers.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-            <Text style={styles.filterLabel}>Photos by</Text>
-            <Chip label="Everyone" active={byPerson === null} onPress={() => setByPerson(null)} />
+            <Text style={styles.filterLabel}>Fotky od</Text>
+            <Chip label="Všetci" active={byPerson === null} onPress={() => setByPerson(null)} />
             {dayMembers.map((p) => (
               <MemberChip key={p.id} person={p} active={byPerson === p.id} onPress={() => setByPerson(byPerson === p.id ? null : p.id)} />
             ))}
@@ -220,7 +220,10 @@ export default function DayScreen() {
 
   const gallery =
     media.length === 0 ? (
-      <Empty icon="images-outline" title={byPerson ? 'No photos from this member on this day' : 'No photos on this day'} />
+      <Empty
+        icon="images-outline"
+        title={byPerson ? 'Od tohto člena z tohto dňa nie sú žiadne fotky' : 'Z tohto dňa nie sú žiadne fotky'}
+      />
     ) : (
       <View style={[styles.grid, { gap: GAP }]}>
         {media.map((m) => (
@@ -235,12 +238,12 @@ export default function DayScreen() {
         icon="create-outline"
         right={
           <Chip
-            label="+ Note"
+            label="+ Poznámka"
             onPress={() => router.push({ pathname: '/trips/[tripId]/entries/[entryId]', params: { tripId, entryId: 'new', day } })}
           />
         }
-      >{`Notes (${entries.length})`}</SectionTitle>
-      {entries.length === 0 ? <Text style={styles.muted}>No notes for this day yet.</Text> : null}
+      >{`Poznámky (${entries.length})`}</SectionTitle>
+      {entries.length === 0 ? <Text style={styles.muted}>K tomuto dňu zatiaľ nie sú poznámky.</Text> : null}
       {entries.map((e) => (
         <NoteCard key={e.id} entry={e} color={color} author={e.authorId ? byId.get(e.authorId) : undefined} media={data.media} />
       ))}
@@ -249,12 +252,12 @@ export default function DayScreen() {
 
   const songs = (
     <View style={{ gap: 12 }}>
-      <SectionTitle icon="musical-notes">{`Songs (${data.songs.length})`}</SectionTitle>
+      <SectionTitle icon="musical-notes">{`Piesne (${data.songs.length})`}</SectionTitle>
       <View style={styles.songsCard}>
         {data.songs.length ? (
           <SongList songs={data.songs} byId={byId} onRemove={(s) => void getRepos().songsRepo.softDelete(s.id)} />
         ) : (
-          <Text style={styles.muted}>What did you listen to on this day?</Text>
+          <Text style={styles.muted}>Čo ste v tento deň počúvali?</Text>
         )}
         <AddSong tripId={tripId} day={day} meId={meId} />
       </View>
@@ -266,7 +269,7 @@ export default function DayScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + (wide ? 40 : 190) }} keyboardShouldPersistTaps="handled">
         {header}
         {!fullDay ? (
-          <Empty icon="calendar-outline" title="Nothing on this day" text="This trip has no photos or notes on that date." />
+          <Empty icon="calendar-outline" title="V tento deň tu nič nie je" text="Tento výlet nemá z toho dňa žiadne fotky ani poznámky." />
         ) : wide ? (
           <View style={[styles.columns, { maxWidth: MAX_PAGE }]}>
             <View style={{ flex: 1 }}>{gallery}</View>
@@ -299,11 +302,11 @@ export default function DayScreen() {
               style={StyleSheet.absoluteFill}
               onPress={() => setMapBig(true)}
               accessibilityRole="button"
-              accessibilityLabel="Enlarge map"
+              accessibilityLabel="Zväčšiť mapu"
             />
           ) : (
             <View style={styles.miniClose}>
-              <IconButton icon="contract-outline" label="Shrink map" onPress={() => setMapBig(false)} />
+              <IconButton icon="contract-outline" label="Zmenšiť mapu" onPress={() => setMapBig(false)} />
             </View>
           )}
         </View>
@@ -330,17 +333,17 @@ function NoteCard({ entry, color, author, media }: { entry: Entry; color: string
       onPress={() => router.push({ pathname: '/trips/[tripId]/notes/[entryId]', params: { tripId: entry.tripId, entryId: entry.id } })}
       style={({ pressed }) => [styles.note, { borderLeftColor: color }, pressed && { opacity: 0.85 }]}
       accessibilityRole="button"
-      accessibilityLabel={`Note${author ? ` by ${author.name}` : ''}`}
+      accessibilityLabel={`Poznámka${author ? ` od ${author.name}` : ''}`}
     >
       <View style={styles.noteHead}>
         {author ? <Avatar person={author} size={22} /> : <Icon name="create-outline" size={16} color={colors.muted} />}
         <Text style={styles.noteMeta}>
           {author ? `${author.name} · ` : ''}
-          {entry.happenedAt ? localTime(entry.happenedAt, entry.tzOffsetMin) : 'Note'}
+          {entry.happenedAt ? localTime(entry.happenedAt, entry.tzOffsetMin) : 'Poznámka'}
         </Text>
         {entry.location ? <Icon name="location-outline" size={15} color={colors.muted} /> : null}
       </View>
-      {entry.body ? <Markdown text={entry.body} numberOfLines={4} /> : <Text style={styles.muted}>Empty note</Text>}
+      {entry.body ? <Markdown text={entry.body} numberOfLines={4} /> : <Text style={styles.muted}>Prázdna poznámka</Text>}
       {attached.length ? (
         <View style={styles.noteThumbs}>
           {attached.slice(0, 4).map((id) => (
@@ -377,8 +380,8 @@ function AddSong({ tripId, day, meId }: { tripId: UUID; day: string; meId: UUID 
           <Input
             value={title}
             onChangeText={setTitle}
-            placeholder="Song title"
-            accessibilityLabel="Song title"
+            placeholder="Názov piesne"
+            accessibilityLabel="Názov piesne"
             onSubmitEditing={() => void add()}
           />
         </View>
@@ -386,17 +389,23 @@ function AddSong({ tripId, day, meId }: { tripId: UUID; day: string; meId: UUID 
           <Input
             value={artist}
             onChangeText={setArtist}
-            placeholder="Artist"
-            accessibilityLabel="Artist"
+            placeholder="Interpret"
+            accessibilityLabel="Interpret"
             onSubmitEditing={() => void add()}
           />
         </View>
       </View>
       <View style={styles.songRow}>
         <View style={{ flex: 1 }}>
-          <Input value={url} onChangeText={setUrl} placeholder="Link (optional)" autoCapitalize="none" accessibilityLabel="Song link" />
+          <Input
+            value={url}
+            onChangeText={setUrl}
+            placeholder="Odkaz (nepovinné)"
+            autoCapitalize="none"
+            accessibilityLabel="Odkaz na pieseň"
+          />
         </View>
-        <Button title="Add song" icon="add" onPress={() => void add()} disabled={!title.trim()} />
+        <Button title="Pridať pieseň" icon="add" onPress={() => void add()} disabled={!title.trim()} />
       </View>
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
     </View>
@@ -423,11 +432,11 @@ function CoverPicker({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalBack}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Zavrieť" />
         <View style={[styles.modal, { width: boxWidth, maxHeight: height - 60 }]}>
           <View style={styles.modalHead}>
-            <Text style={styles.modalTitle}>Choose the day’s cover</Text>
-            <IconButton icon="close" label="Close" onPress={onClose} background={colors.chip} />
+            <Text style={styles.modalTitle}>Vyberte titulnú fotku dňa</Text>
+            <IconButton icon="close" label="Zavrieť" onPress={onClose} background={colors.chip} />
           </View>
           <ScrollView contentContainerStyle={[styles.grid, { gap: 8, padding: 16 }]}>
             {photos.map((m) => (
@@ -435,7 +444,7 @@ function CoverPicker({
             ))}
           </ScrollView>
           <View style={{ padding: 16, paddingTop: 0 }}>
-            <Button title="Use the first photo" onPress={() => onPick(null)} />
+            <Button title="Použiť prvú fotku" onPress={() => onPick(null)} />
           </View>
         </View>
       </View>

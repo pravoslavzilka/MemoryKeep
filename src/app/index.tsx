@@ -13,6 +13,7 @@ import { TripCard } from '@/components/trips/TripCard';
 import { Button, Chip, Empty, Icon, IconButton, SectionTitle } from '@/components/ui';
 import { HOME_BOUNDS, HOME_NAME, HOME_POINT } from '@/config';
 import { matchesFilter, tripYears } from '@/domain/filters';
+import { plural } from '@/domain/format';
 import { padBounds, searchTrips } from '@/domain/search';
 import { computeOverview, type Contribution } from '@/domain/stats';
 import { boundsOf } from '@/domain/timeline';
@@ -205,13 +206,13 @@ export default function HomeMap() {
           style={styles.galleryBtn}
           onPress={() => router.push('/gallery')}
           accessibilityRole="button"
-          accessibilityLabel="Trips gallery"
+          accessibilityLabel="Galéria výletov"
         >
           <Icon name="albums-outline" size={22} color={colors.accent} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.galleryTitle}>Trips gallery</Text>
+            <Text style={styles.galleryTitle}>Galéria výletov</Text>
             <Text style={styles.galleryText}>
-              {filtered.length > RECENT ? `All ${filtered.length} trips, ` : 'Every trip, '}by year — with photos, places and people
+              {filtered.length > RECENT ? `Všetkých ${filtered.length} výletov` : 'Všetky výlety'} podľa rokov — s fotkami, miestami a ľuďmi
             </Text>
           </View>
           <Icon name="chevron-forward" size={20} color={colors.accent} />
@@ -220,16 +221,16 @@ export default function HomeMap() {
       {data && summaries.length === 0 ? (
         <Empty
           icon="map-outline"
-          title="No trips yet"
-          text="Create a trip, then import photos — they'll appear here on the map."
-          action={<Button title="Create your first trip" icon="add" variant="primary" onPress={() => router.push('/trips/new')} />}
+          title="Zatiaľ žiadne výlety"
+          text="Vytvorte výlet a importujte fotky — objavia sa tu na mape."
+          action={<Button title="Vytvoriť prvý výlet" icon="add" variant="primary" onPress={() => router.push('/trips/new')} />}
         />
       ) : null}
       {data && summaries.length > 0 && filtered.length === 0 ? (
         <Empty
           icon="filter-outline"
-          title="No trips match these filters"
-          action={<Button title="Clear filters" onPress={clearFilters} />}
+          title="Týmto filtrom nezodpovedá žiadny výlet"
+          action={<Button title="Zrušiť filtre" onPress={clearFilters} />}
         />
       ) : null}
     </View>
@@ -239,7 +240,7 @@ export default function HomeMap() {
   const whoAreYou =
     members.length > 0 && !meId ? (
       <View style={styles.who}>
-        <Text style={styles.whoTitle}>Who is using this device?</Text>
+        <Text style={styles.whoTitle}>Kto používa toto zariadenie?</Text>
         <View style={styles.whoRow}>
           {members.map((p) => (
             <MemberChip key={p.id} person={p} onPress={() => void getRepos().settingsRepo.setCurrentMemberId(p.id)} />
@@ -248,8 +249,8 @@ export default function HomeMap() {
       </View>
     ) : members.length === 0 && data ? (
       <Pressable style={styles.who} onPress={() => router.push('/members')}>
-        <Text style={styles.whoTitle}>Add members</Text>
-        <Text style={styles.whoText}>Add the people you travel with to see who was where and who added what.</Text>
+        <Text style={styles.whoTitle}>Pridajte členov</Text>
+        <Text style={styles.whoText}>Pridajte ľudí, s ktorými cestujete, a uvidíte, kto kde bol a kto čo pridal.</Text>
       </Pressable>
     ) : null;
 
@@ -263,14 +264,14 @@ export default function HomeMap() {
           setPlaceId(null);
           if (t.trim() && snap === 'peek') setSnap('half');
         }}
-        placeholder="Search places, notes, songs, people…"
+        placeholder="Hľadať miesta, poznámky, piesne, ľudí…"
         placeholderTextColor="#a8998a"
         style={styles.searchInput}
         returnKeyType="search"
-        accessibilityLabel="Search"
+        accessibilityLabel="Hľadať"
       />
       {query ? (
-        <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear search">
+        <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Vymazať hľadanie">
           <Icon name="close-circle" size={20} color={colors.muted} />
         </Pressable>
       ) : null}
@@ -279,7 +280,7 @@ export default function HomeMap() {
 
   const filterChips = (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.chips, wide && { paddingHorizontal: 0 }]}>
-      {filtering ? <Chip label="Clear filters" onPress={clearFilters} floating={!wide} /> : null}
+      {filtering ? <Chip label="Zrušiť filtre" onPress={clearFilters} floating={!wide} /> : null}
       {allYears.map((y) => (
         <Chip key={y} label={String(y)} active={years.includes(y)} onPress={() => toggleYear(y)} floating={!wide} />
       ))}
@@ -317,26 +318,32 @@ export default function HomeMap() {
   );
 
   const title = searching
-    ? `Results for “${q}”`
+    ? `Výsledky pre „${q}“`
     : filtering
-      ? `${filtered.length} of ${summaries.length} trips`
-      : summaries.length === 1
-        ? '1 trip'
-        : `${summaries.length} trips`;
+      ? `${filtered.length} z ${summaries.length} výletov`
+      : plural(summaries.length, 'trip');
 
   const mapLayer = (
     <View style={{ flex: 1 }}>
       <Map style={StyleSheet.absoluteFill} points={points} cluster viewport={viewport} onPointPress={setSelected} />
       {!searching ? (
         <View style={[styles.mapButtons, { top: wide ? 16 : insets.top + 116 }]}>
-          <IconButton icon="home-outline" label={`Show ${HOME_NAME}`} onPress={() => setMapMode((m) => ({ mode: 'home', n: m.n + 1 }))} />
-          <IconButton icon="earth-outline" label="Show all trips" onPress={() => setMapMode((m) => ({ mode: 'all', n: m.n + 1 }))} />
+          <IconButton
+            icon="home-outline"
+            label={`Zobraziť ${HOME_NAME}`}
+            onPress={() => setMapMode((m) => ({ mode: 'home', n: m.n + 1 }))}
+          />
+          <IconButton
+            icon="earth-outline"
+            label="Zobraziť všetky výlety"
+            onPress={() => setMapMode((m) => ({ mode: 'all', n: m.n + 1 }))}
+          />
         </View>
       ) : null}
       {!searching && summaries.length > 0 && points.length === 0 && filtered.length > 0 ? (
         <View style={[styles.hint, { top: wide ? 16 : insets.top + 116 }]} pointerEvents="none">
           <Icon name="information-circle-outline" size={16} color={colors.muted} />
-          <Text style={styles.hintText}>Trips appear on the map once they have photos with GPS.</Text>
+          <Text style={styles.hintText}>Výlety sa objavia na mape, keď budú mať fotky s GPS.</Text>
         </View>
       ) : null}
       {selectedSummary ? (
@@ -348,7 +355,7 @@ export default function HomeMap() {
             compact
           />
           <View style={styles.popupClose}>
-            <Chip label="Close" onPress={() => setSelected(null)} floating />
+            <Chip label="Zavrieť" onPress={() => setSelected(null)} floating />
           </View>
         </View>
       ) : null}
@@ -368,8 +375,8 @@ export default function HomeMap() {
               <View style={[styles.panelHead, { paddingTop: insets.top + 14 }]}>
                 <View style={styles.brandRow}>
                   <Text style={styles.brand}>MemoryKeep</Text>
-                  <IconButton icon="people-outline" label="Members" onPress={() => router.push('/members')} background={colors.card} />
-                  <Button title="New trip" icon="add" variant="primary" small onPress={() => router.push('/trips/new')} />
+                  <IconButton icon="people-outline" label="Členovia" onPress={() => router.push('/members')} background={colors.card} />
+                  <Button title="Nový výlet" icon="add" variant="primary" small onPress={() => router.push('/trips/new')} />
                 </View>
                 {searchBox}
                 {filterChips}
@@ -387,13 +394,13 @@ export default function HomeMap() {
                   <>
                     {whoAreYou}
                     <SectionTitle icon="time-outline" right={<Text style={styles.count}>{title}</Text>}>
-                      Recent trips
+                      Posledné výlety
                     </SectionTitle>
                     {tripsList}
                     {stats ? (
                       <>
                         <View style={{ height: 8 }} />
-                        <SectionTitle icon="stats-chart-outline">Statistics</SectionTitle>
+                        <SectionTitle icon="stats-chart-outline">Štatistiky</SectionTitle>
                         {stats}
                       </>
                     ) : null}
@@ -417,7 +424,7 @@ export default function HomeMap() {
       <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
         <View style={styles.topRow} pointerEvents="box-none">
           {searchBox}
-          <IconButton icon="people-outline" label="Members" onPress={() => router.push('/members')} />
+          <IconButton icon="people-outline" label="Členovia" onPress={() => router.push('/members')} />
         </View>
         {filterChips}
       </View>
@@ -429,12 +436,12 @@ export default function HomeMap() {
           <View style={styles.sheetHeader}>
             <View style={styles.sheetTitleRow}>
               <Text style={styles.sheetTitle}>{title}</Text>
-              <Button title="New trip" icon="add" variant="primary" small onPress={() => router.push('/trips/new')} />
+              <Button title="Nový výlet" icon="add" variant="primary" small onPress={() => router.push('/trips/new')} />
             </View>
             {!searching ? (
               <View style={styles.tabs}>
-                <Chip label="Recent trips" active={tab === 'trips'} onPress={() => setTab('trips')} />
-                <Chip label="Statistics" active={tab === 'stats'} onPress={() => setTab('stats')} />
+                <Chip label="Posledné výlety" active={tab === 'trips'} onPress={() => setTab('trips')} />
+                <Chip label="Štatistiky" active={tab === 'stats'} onPress={() => setTab('stats')} />
               </View>
             ) : null}
           </View>

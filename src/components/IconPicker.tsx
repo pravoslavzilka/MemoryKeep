@@ -14,7 +14,7 @@ export function IconPicker({ value, onChange }: { value: string | null; onChange
             key={icon}
             onPress={() => onChange(on ? null : icon)}
             accessibilityRole="button"
-            accessibilityLabel={`Icon ${icon}`}
+            accessibilityLabel={`Ikona ${icon}`}
             accessibilityState={{ selected: on }}
             style={[styles.cell, on && styles.on]}
           >

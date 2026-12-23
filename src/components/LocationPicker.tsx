@@ -49,7 +49,7 @@ function PickerBody({ initial, around, onCancel, onPick }: Props) {
     setError(null);
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) throw new Error('Location permission was not granted.');
+      if (!perm.granted) throw new Error('Prístup k polohe nebol povolený.');
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       setPin({ lat: pos.coords.latitude, lon: pos.coords.longitude });
       setFitKey(`gps:${Date.now()}`);
@@ -64,16 +64,16 @@ function PickerBody({ initial, around, onCancel, onPick }: Props) {
     <View style={styles.root}>
       <Map style={StyleSheet.absoluteFill} pin={pin} viewport={viewport} onMapPress={setPin} />
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <Text style={styles.title}>Tap the map to set the place</Text>
-        <Text style={styles.coord}>{pin ? formatCoord(pin.lat, pin.lon) : 'No location'}</Text>
+        <Text style={styles.title}>Ťuknite do mapy a nastavte miesto</Text>
+        <Text style={styles.coord}>{pin ? formatCoord(pin.lat, pin.lon) : 'Bez miesta'}</Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </View>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
-        <Button title="Use current location" icon="locate-outline" onPress={useCurrent} busy={locating} />
+        <Button title="Použiť aktuálnu polohu" icon="locate-outline" onPress={useCurrent} busy={locating} />
         <View style={styles.row}>
-          <Button title="Cancel" onPress={onCancel} style={{ flex: 1 }} />
-          {initial ? <Button title="Remove" variant="danger" onPress={() => onPick(null)} style={{ flex: 1 }} /> : null}
-          <Button title="Save" variant="primary" icon="checkmark" onPress={() => onPick(pin)} disabled={!pin} style={{ flex: 1 }} />
+          <Button title="Zrušiť" onPress={onCancel} style={{ flex: 1 }} />
+          {initial ? <Button title="Odstrániť" variant="danger" onPress={() => onPick(null)} style={{ flex: 1 }} /> : null}
+          <Button title="Uložiť" variant="primary" icon="checkmark" onPress={() => onPick(pin)} disabled={!pin} style={{ flex: 1 }} />
         </View>
       </View>
     </View>

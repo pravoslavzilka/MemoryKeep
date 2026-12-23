@@ -8,7 +8,7 @@ export { isHeic, type DownloadKind } from './download.types';
 
 export async function downloadMedia(media: Media, kind: DownloadKind = 'original'): Promise<string> {
   const blob = await getRepos().mediaRepo.readVariant(media.id, kind === 'original' ? 'original' : 'preview');
-  if (!blob) throw new Error('This file is not available on this device.');
+  if (!blob) throw new Error('Tento súbor nie je na tomto zariadení dostupný.');
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -17,5 +17,5 @@ export async function downloadMedia(media: Media, kind: DownloadKind = 'original
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return 'Download started';
+  return 'Sťahovanie sa začalo';
 }

@@ -187,8 +187,8 @@ export function createMediaRepo(ctx: RepoContext) {
         .from(trips)
         .where(and(eq(trips.id, input.tripId), isNull(trips.deletedAt)))
         .get();
-      if (!trip) throw new ValidationError(`Media must belong to an existing trip (${input.tripId})`);
-      if (!Number.isInteger(input.bytes) || input.bytes < 0) throw new ValidationError('Invalid byte size');
+      if (!trip) throw new ValidationError(`Fotka musí patriť k existujúcemu výletu (${input.tripId})`);
+      if (!Number.isInteger(input.bytes) || input.bytes < 0) throw new ValidationError('Neplatná veľkosť súboru');
 
       const now = ctx.clock();
       const location = normLocation(input.location);
@@ -306,7 +306,7 @@ export function createMediaRepo(ctx: RepoContext) {
         .where(and(eq(mediaVariants.mediaId, mediaId), eq(mediaVariants.variant, variant)))
         .get();
       if (variant === 'original' && existing && existing.deletedAt === null) {
-        throw new ValidationError('The original of a media item is never overwritten');
+        throw new ValidationError('Originál fotky sa nikdy neprepisuje');
       }
 
       const key = mediaStorageKey(mediaId, variant, extForMime(meta.mime, m.originalFilename));

@@ -56,14 +56,14 @@ export function createDaysRepo(ctx: RepoContext) {
         .from(trips)
         .where(and(eq(trips.id, tripId), isNull(trips.deletedAt)))
         .get();
-      if (!trip) throw new ValidationError(`Unknown trip ${tripId}`);
+      if (!trip) throw new ValidationError(`Neznámy výlet ${tripId}`);
       if (mediaId) {
         const m = await db
           .select({ id: media.id })
           .from(media)
           .where(and(eq(media.id, mediaId), eq(media.tripId, tripId), isNull(media.deletedAt)))
           .get();
-        if (!m) throw new ValidationError('Day cover must be a photo of this trip');
+        if (!m) throw new ValidationError('Titulná fotka dňa musí byť z tohto výletu');
       }
       const now = ctx.clock();
       const existing = await find(tripId, d);

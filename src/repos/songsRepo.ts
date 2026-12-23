@@ -46,14 +46,14 @@ const MAX = 200;
 
 function cleanTitle(title: string): string {
   const t = title.trim();
-  if (!t) throw new ValidationError('A song needs a title');
-  if (t.length > MAX) throw new ValidationError(`Song title can have at most ${MAX} characters`);
+  if (!t) throw new ValidationError('Pieseň potrebuje názov');
+  if (t.length > MAX) throw new ValidationError(`Názov piesne môže mať najviac ${MAX} znakov`);
   return t;
 }
 
 function cleanArtist(artist: string | undefined): string {
   const a = (artist ?? '').trim();
-  if (a.length > MAX) throw new ValidationError(`Artist can have at most ${MAX} characters`);
+  if (a.length > MAX) throw new ValidationError(`Interpret môže mať najviac ${MAX} znakov`);
   return a;
 }
 
@@ -61,7 +61,7 @@ function cleanArtist(artist: string | undefined): string {
 function cleanUrl(url: string | null | undefined): string | null {
   const u = (url ?? '').trim();
   if (!u) return null;
-  if (!/^https?:\/\/\S+$/i.test(u) || u.length > 1000) throw new ValidationError('Song link must start with http:// or https://');
+  if (!/^https?:\/\/\S+$/i.test(u) || u.length > 1000) throw new ValidationError('Odkaz na pieseň musí začínať http:// alebo https://');
   return u;
 }
 
@@ -88,7 +88,7 @@ export function createSongsRepo(ctx: RepoContext) {
       .from(trips)
       .where(and(eq(trips.id, tripId), isNull(trips.deletedAt)))
       .get();
-    if (!t) throw new ValidationError(`Song must belong to an existing trip (${tripId})`);
+    if (!t) throw new ValidationError(`Pieseň musí patriť k existujúcemu výletu (${tripId})`);
   }
 
   async function checkEntry(tripId: UUID, entryId: UUID | null | undefined): Promise<UUID | null> {
@@ -98,7 +98,7 @@ export function createSongsRepo(ctx: RepoContext) {
       .from(entries)
       .where(and(eq(entries.id, entryId), eq(entries.tripId, tripId), isNull(entries.deletedAt)))
       .get();
-    if (!e) throw new ValidationError('A song can only be attached to a note of the same trip');
+    if (!e) throw new ValidationError('Pieseň sa dá priložiť len k poznámke z toho istého výletu');
     return entryId;
   }
 

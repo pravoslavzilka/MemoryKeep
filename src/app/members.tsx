@@ -53,7 +53,7 @@ export default function MembersScreen() {
     try {
       const { peopleRepo, settingsRepo } = getRepos();
       const existing = await peopleRepo.findByName(name);
-      if (existing) return setError(`${existing.name} is already a member.`);
+      if (existing) return setError(`${existing.name} už je členom.`);
       const p = await peopleRepo.create(name);
       // The first member added is most likely the person holding the device.
       if (!meId && members.length === 0) await settingsRepo.setCurrentMemberId(p.id);
@@ -65,23 +65,25 @@ export default function MembersScreen() {
 
   return (
     <ScrollView contentContainerStyle={ui.page} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: 'Members' }} />
+      <Stack.Screen options={{ title: 'Členovia' }} />
       <Text style={ui.muted}>
-        Everyone who travels with you. Members can be added to trips, and photos, notes, places and songs show who added them.
+        Všetci, s ktorými cestujete. Členov môžete pridať k výletom a pri fotkách, poznámkach, miestach a piesňach uvidíte, kto ich pridal.
       </Text>
 
       <View style={ui.row}>
         <View style={{ flex: 1 }}>
-          <Input value={name} onChangeText={setName} placeholder="Name, e.g. Anna" onSubmitEditing={add} returnKeyType="done" />
+          <Input value={name} onChangeText={setName} placeholder="Meno, napr. Anna" onSubmitEditing={add} returnKeyType="done" />
         </View>
-        <Button title="Add member" icon="person-add-outline" variant="primary" onPress={add} disabled={!name.trim()} />
+        <Button title="Pridať člena" icon="person-add-outline" variant="primary" onPress={add} disabled={!name.trim()} />
       </View>
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
 
       <SectionTitle>{plural(members.length, 'member')}</SectionTitle>
       {members.length > 0 && !meId ? (
         <View style={[ui.card, styles.who]}>
-          <Text style={styles.whoText}>Who is using this device? Tap “This is me” — new photos and notes will be added as you.</Text>
+          <Text style={styles.whoText}>
+            Kto používa toto zariadenie? Ťuknite na „To som ja“ — nové fotky a poznámky sa pridajú pod vaším menom.
+          </Text>
         </View>
       ) : null}
       {members.map((p) => (
@@ -101,11 +103,18 @@ function MemberRow({ person, isMe, totals }: { person: Person; isMe: boolean; to
       if (name.trim() !== person.name) await peopleRepo.rename(person.id, name);
       setEditing(false);
     } catch (e) {
-      notify('Could not rename', e instanceof Error ? e.message : String(e));
+      notify('Premenovanie sa nepodarilo', e instanceof Error ? e.message : String(e));
     }
   };
   const remove = async () => {
-    if (await confirm(`Remove ${person.name}?`, 'They are removed from all trips. Photos and notes they added stay.', 'Remove', true)) {
+    if (
+      await confirm(
+        `Odstrániť člena ${person.name}?`,
+        'Odstráni sa zo všetkých výletov. Fotky a poznámky, ktoré pridal(a), zostanú.',
+        'Odstrániť',
+        true,
+      )
+    ) {
       await peopleRepo.softDelete(person.id);
     }
   };
@@ -121,7 +130,7 @@ function MemberRow({ person, isMe, totals }: { person: Person; isMe: boolean; to
       ]
         .filter(Boolean)
         .join(' · ')
-    : 'No trips yet';
+    : 'Zatiaľ žiadne výlety';
 
   return (
     <View style={[ui.card, styles.row]}>
@@ -133,15 +142,15 @@ function MemberRow({ person, isMe, totals }: { person: Person; isMe: boolean; to
           ) : (
             <Text style={styles.name}>
               {person.name}
-              {isMe ? <Text style={styles.me}> · you on this device</Text> : null}
+              {isMe ? <Text style={styles.me}> · vy na tomto zariadení</Text> : null}
             </Text>
           )}
           <Text style={ui.small}>{summary}</Text>
         </View>
         {editing ? (
-          <Button title="Save" small variant="primary" onPress={save} />
+          <Button title="Uložiť" small variant="primary" onPress={save} />
         ) : (
-          <IconButton icon="pencil-outline" label={`Edit ${person.name}`} onPress={() => setEditing(true)} size={18} />
+          <IconButton icon="pencil-outline" label={`Upraviť: ${person.name}`} onPress={() => setEditing(true)} size={18} />
         )}
       </View>
       {editing ? (
@@ -151,7 +160,7 @@ function MemberRow({ person, isMe, totals }: { person: Person; isMe: boolean; to
               key={c}
               onPress={() => void peopleRepo.setColor(person.id, c)}
               accessibilityRole="button"
-              accessibilityLabel={`Colour ${c}`}
+              accessibilityLabel={`Farba ${c}`}
               style={[styles.swatch, { backgroundColor: c }, person.color === c && styles.swatchOn]}
             />
           ))}
@@ -159,12 +168,12 @@ function MemberRow({ person, isMe, totals }: { person: Person; isMe: boolean; to
       ) : null}
       <View style={ui.row}>
         <Chip
-          label={isMe ? '✓ This is me' : 'This is me'}
+          label={isMe ? '✓ To som ja' : 'To som ja'}
           active={isMe}
           onPress={() => void settingsRepo.setCurrentMemberId(isMe ? null : person.id)}
         />
         <View style={{ flex: 1 }} />
-        {editing ? <Button title="Remove member" icon="trash-outline" small variant="danger" onPress={remove} /> : null}
+        {editing ? <Button title="Odstrániť člena" icon="trash-outline" small variant="danger" onPress={remove} /> : null}
       </View>
     </View>
   );

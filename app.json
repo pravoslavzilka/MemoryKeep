@@ -9,7 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.memorykeep.dev"
+      "bundleIdentifier": "app.memorykeep.dev",
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "sk"
+      }
     },
     "android": {
       "package": "app.memorykeep.dev",
@@ -32,20 +35,21 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "MemoryKeep needs access to your photos to import them into trips."
+          "photosPermission": "MemoryKeep potrebuje prístup k fotkám, aby ich mohol importovať do výletov."
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "MemoryKeep reads photo dates and locations to place them on your trip.",
+          "photosPermission": "MemoryKeep číta dátumy a miesta fotiek, aby ich umiestnil na mapu výletu.",
+          "savePhotosPermission": "MemoryKeep uloží stiahnuté fotky do vašej knižnice fotiek.",
           "isAccessMediaLocationEnabled": true
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "MemoryKeep uses your location to tag notes when you ask it to."
+          "locationWhenInUsePermission": "MemoryKeep použije vašu polohu na označenie poznámky, keď o to požiadate."
         }
       ],
       "@maplibre/maplibre-react-native",

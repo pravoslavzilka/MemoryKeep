@@ -94,7 +94,7 @@ export default function TripScreen() {
       for (const p of t.points) points.push({ id: p.id, lat: p.location.lat, lon: p.location.lon, kind: p.kind, color, dim });
       lines.push({ id: `line:${t.day}`, color, coords: t.points.map((p) => p.location), dim });
       const first = t.points[0]!;
-      labels.push({ id: `label:${t.day}`, lat: first.location.lat, lon: first.location.lon, text: `Day ${t.index + 1}`, color, dim });
+      labels.push({ id: `label:${t.day}`, lat: first.location.lat, lon: first.location.lon, text: `Deň ${t.index + 1}`, color, dim });
     }
     // Geotagged but undated items still belong on the map.
     for (const i of days.find((d) => d.day === null)?.items ?? []) {
@@ -138,8 +138,8 @@ export default function TripScreen() {
       <View style={[styles.root, styles.center]}>
         <Empty
           icon="alert-circle-outline"
-          title="Trip not found"
-          action={<Chip label="Back to map" onPress={() => router.replace('/')} />}
+          title="Výlet sa nenašiel"
+          action={<Chip label="Späť na mapu" onPress={() => router.replace('/')} />}
         />
       </View>
     );
@@ -175,8 +175,8 @@ export default function TripScreen() {
       {days.length ? (
         <SectionTitle
           icon="calendar"
-          right={focusedDay ? <Chip label="Show whole trip" onPress={() => showOnMap(null)} /> : undefined}
-        >{`Days (${days.filter((d) => d.day).length})`}</SectionTitle>
+          right={focusedDay ? <Chip label="Zobraziť celý výlet" onPress={() => showOnMap(null)} /> : undefined}
+        >{`Dni (${days.filter((d) => d.day).length})`}</SectionTitle>
       ) : null}
       {days.map((d) => (
         <DayCard
@@ -193,15 +193,15 @@ export default function TripScreen() {
       ))}
       {days.length === 0 ? (
         byPerson ? (
-          <Empty icon="person-outline" title="Nothing from this member" text="Choose “Everyone” to see the whole trip." />
+          <Empty icon="person-outline" title="Od tohto člena tu nič nie je" text="Vyberte „Všetci“ a uvidíte celý výlet." />
         ) : (
           <Empty
             icon="images-outline"
-            title="Nothing here yet"
-            text="Import photos and videos, or write a note about the trip."
+            title="Zatiaľ tu nič nie je"
+            text="Importujte fotky a videá alebo napíšte poznámku o výlete."
             action={
               <Button
-                title="Import photos"
+                title="Importovať fotky"
                 icon="cloud-upload-outline"
                 variant="primary"
                 onPress={() => router.push({ pathname: '/trips/[tripId]/import', params: { tripId } })}
@@ -226,7 +226,7 @@ export default function TripScreen() {
       />
       {points.length === 0 && data.media.length > 0 ? (
         <View style={[styles.hint, { top: wide ? 16 : insets.top + 64 }]} pointerEvents="none">
-          <Text style={styles.hintText}>No GPS in these photos yet — set a location in the viewer.</Text>
+          <Text style={styles.hintText}>Tieto fotky zatiaľ nemajú GPS — miesto môžete nastaviť pri prezeraní fotky.</Text>
         </View>
       ) : null}
       {selectedMedia || selectedEntry ? (
@@ -253,7 +253,7 @@ export default function TripScreen() {
           panel={
             <View style={styles.panel} onLayout={(e) => setPanelWidth(e.nativeEvent.layout.width)}>
               <View style={[styles.panelBar, { paddingTop: insets.top + 10 }]}>
-                <IconButton icon="arrow-back" label="Back" onPress={back} background={colors.card} />
+                <IconButton icon="arrow-back" label="Späť" onPress={back} background={colors.card} />
                 <Text style={styles.panelBarTitle} numberOfLines={1}>
                   {trip.icon ? `${trip.icon} ` : ''}
                   {trip.title}
@@ -273,7 +273,7 @@ export default function TripScreen() {
     <View style={styles.root}>
       {map}
       <View style={[styles.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
-        <IconButton icon="arrow-back" label="Back" onPress={back} />
+        <IconButton icon="arrow-back" label="Späť" onPress={back} />
       </View>
       <BottomSheet
         snap={snap}
@@ -309,13 +309,13 @@ function MediaPopup({ media, dayIndex, onClose }: { media: Media; dayIndex: numb
         )}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        {dayIndex >= 0 ? <Text style={[styles.popupDay, { color: dayColor(dayIndex) }]}>Day {dayIndex + 1}</Text> : null}
+        {dayIndex >= 0 ? <Text style={[styles.popupDay, { color: dayColor(dayIndex) }]}>Deň {dayIndex + 1}</Text> : null}
         <Text style={styles.popupText} numberOfLines={2}>
           {media.caption || (media.takenAt ? formatMoment(media.takenAt, media.tzOffsetMin) : media.originalFilename)}
         </Text>
-        <Text style={styles.popupOpen}>Open {media.kind} ›</Text>
+        <Text style={styles.popupOpen}>{media.kind === 'video' ? 'Otvoriť video ›' : 'Otvoriť fotku ›'}</Text>
       </View>
-      <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close">
+      <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Zavrieť">
         <Icon name="close" size={20} color={colors.muted} />
       </Pressable>
     </Pressable>
@@ -332,11 +332,11 @@ function EntryPopup({ entry, dayIndex, onClose }: { entry: Entry; dayIndex: numb
         <Icon name="create-outline" size={26} color={dayIndex >= 0 ? dayColor(dayIndex) : colors.muted} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        {dayIndex >= 0 ? <Text style={[styles.popupDay, { color: dayColor(dayIndex) }]}>Day {dayIndex + 1}</Text> : null}
-        <Markdown text={entry.body || 'Empty note'} numberOfLines={3} />
-        <Text style={styles.popupOpen}>Open note ›</Text>
+        {dayIndex >= 0 ? <Text style={[styles.popupDay, { color: dayColor(dayIndex) }]}>Deň {dayIndex + 1}</Text> : null}
+        <Markdown text={entry.body || 'Prázdna poznámka'} numberOfLines={3} />
+        <Text style={styles.popupOpen}>Otvoriť poznámku ›</Text>
       </View>
-      <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close">
+      <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Zavrieť">
         <Icon name="close" size={20} color={colors.muted} />
       </Pressable>
     </Pressable>

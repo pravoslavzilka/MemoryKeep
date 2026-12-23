@@ -25,7 +25,7 @@ const toPerson = (r: PersonRow): Person => ({
 
 function cleanName(name: string): string {
   const n = name.trim().replace(/\s+/g, ' ');
-  if (!n) throw new ValidationError('Name must not be empty');
+  if (!n) throw new ValidationError('Meno nesmie byť prázdne');
   return n;
 }
 

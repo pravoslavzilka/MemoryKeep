@@ -75,7 +75,7 @@ export function GalleryCard({
           <Icon name="calendar-outline" size={16} color={colors.muted} />
           <Text style={styles.meta} numberOfLines={1}>
             {[
-              dates || 'No dates',
+              dates || 'Bez dátumov',
               summary.photoCount ? plural(summary.photoCount, 'photo') : null,
               summary.videoCount ? plural(summary.videoCount, 'video') : null,
             ]

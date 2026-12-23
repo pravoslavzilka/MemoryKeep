@@ -64,7 +64,7 @@ export function DayCard({
         disabled={!day.day}
         style={({ pressed }) => [styles.inner, pressed && { opacity: 0.9 }]}
         accessibilityRole="button"
-        accessibilityLabel={day.day ? `Open day ${day.index + 1}` : 'Undated photos and notes'}
+        accessibilityLabel={day.day ? `Otvoriť deň ${day.index + 1}` : 'Fotky a poznámky bez dátumu'}
       >
         <View style={styles.head}>
           <View style={[styles.badge, { backgroundColor: color }]}>
@@ -72,11 +72,11 @@ export function DayCard({
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.title} numberOfLines={1}>
-              {day.day ? formatDayLong(day.day) : 'Undated'}
+              {day.day ? formatDayLong(day.day) : 'Bez dátumu'}
             </Text>
             <Text style={styles.meta} numberOfLines={1}>
               {[
-                photos.length ? plural(photos.length, 'photo') : 'No photos',
+                photos.length ? plural(photos.length, 'photo') : 'Bez fotiek',
                 day.entries.length ? plural(day.entries.length, 'note') : null,
                 songCount ? plural(songCount, 'song') : null,
               ]
@@ -136,7 +136,7 @@ export function DayCard({
           onPress={onShowOnMap}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={`Show day ${day.index + 1} on the map`}
+          accessibilityLabel={`Zobraziť deň ${day.index + 1} na mape`}
           style={[styles.mapBtn, focused && { backgroundColor: color }]}
         >
           <Icon name="map-outline" size={18} color={focused ? '#fff' : colors.text} />

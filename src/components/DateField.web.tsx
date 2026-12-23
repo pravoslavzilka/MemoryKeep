@@ -36,7 +36,7 @@ export function DateField({ value, onChange, label, min, max, clearable }: DateF
         style={box}
       />
       {clearable && value ? (
-        <Pressable onPress={() => onChange('')} accessibilityLabel={`Clear ${label}`} hitSlop={8} style={styles.clear}>
+        <Pressable onPress={() => onChange('')} accessibilityLabel={`Vymazať: ${label}`} hitSlop={8} style={styles.clear}>
           <Icon name="close-circle" size={20} color={colors.muted} />
         </Pressable>
       ) : null}

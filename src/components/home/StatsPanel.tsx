@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { HOME_NAME } from '@/config';
-import { formatDayLong, plural } from '@/domain/format';
+import { HOME_NAME_FROM } from '@/config';
+import { formatDayLong, plural, pluralForm } from '@/domain/format';
 import type { MemberStat, Overview } from '@/domain/stats';
 import type { Person, UUID } from '@/domain/types';
 import type { TripSummary } from '@/repos';
@@ -38,19 +38,27 @@ export function StatsPanel({
   return (
     <View style={styles.root}>
       <View style={styles.grid}>
-        <Big icon="map-outline" value={fmtInt(o.trips)} label={o.trips === 1 ? 'trip' : 'trips'} />
-        <Big icon="calendar-outline" value={fmtInt(o.days)} label="days away" />
-        <Big icon="images-outline" value={fmtInt(o.photos + o.videos)} label="photos & videos" />
-        <Big icon="trail-sign-outline" value={fmtInt(o.km)} label="km between places" />
-        <Big icon="create-outline" value={fmtInt(o.notes)} label="notes" />
-        <Big icon="musical-notes-outline" value={fmtInt(o.songs)} label={o.songs === 1 ? 'song' : 'songs'} />
+        <Big icon="map-outline" value={fmtInt(o.trips)} label={pluralForm(o.trips, ['výlet', 'výlety', 'výletov'])} />
+        <Big
+          icon="calendar-outline"
+          value={fmtInt(o.days)}
+          label={pluralForm(o.days, ['deň na cestách', 'dni na cestách', 'dní na cestách'])}
+        />
+        <Big
+          icon="images-outline"
+          value={fmtInt(o.photos + o.videos)}
+          label={pluralForm(o.photos + o.videos, ['fotka a video', 'fotky a videá', 'fotiek a videí'])}
+        />
+        <Big icon="trail-sign-outline" value={fmtInt(o.km)} label="km medzi miestami" />
+        <Big icon="create-outline" value={fmtInt(o.notes)} label={pluralForm(o.notes, ['poznámka', 'poznámky', 'poznámok'])} />
+        <Big icon="musical-notes-outline" value={fmtInt(o.songs)} label={pluralForm(o.songs, ['pieseň', 'piesne', 'piesní'])} />
       </View>
 
       {top ? (
         <View style={styles.star}>
           <Avatar person={byId.get(top.personId)} size={46} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.starLabel}>MOST ACTIVE MEMBER</Text>
+            <Text style={styles.starLabel}>NAJAKTÍVNEJŠÍ ČLEN</Text>
             <Text style={styles.starName}>{byId.get(top.personId)!.name}</Text>
             <Text style={styles.small}>{memberLine(top)}</Text>
           </View>
@@ -60,7 +68,7 @@ export function StatsPanel({
 
       {ranked.length > 1 ? (
         <View style={styles.card}>
-          <SectionTitle>Members</SectionTitle>
+          <SectionTitle>Členovia</SectionTitle>
           {ranked.map((m, i) => (
             <View key={m.personId} style={styles.member}>
               <Text style={styles.rank}>{i + 1}</Text>
@@ -83,11 +91,11 @@ export function StatsPanel({
       ) : null}
 
       <View style={styles.card}>
-        <SectionTitle>Highlights</SectionTitle>
+        <SectionTitle>Zaujímavosti</SectionTitle>
         {o.mostTravelled && byId.has(o.mostTravelled.personId) ? (
           <Highlight
             icon="airplane-outline"
-            label="Most trips"
+            label="Najviac výletov"
             value={`${byId.get(o.mostTravelled.personId)!.name} · ${plural(o.mostTravelled.trips, 'trip')}`}
             onPress={() => router.push('/members')}
           />
@@ -95,7 +103,7 @@ export function StatsPanel({
         {o.longestTrip ? (
           <Highlight
             icon="hourglass-outline"
-            label="Longest trip"
+            label="Najdlhší výlet"
             value={`${title(o.longestTrip.tripId)} · ${plural(o.longestTrip.days, 'day')}`}
             onPress={() => onOpenTrip(o.longestTrip!.tripId)}
           />
@@ -103,7 +111,7 @@ export function StatsPanel({
         {o.biggestTrip ? (
           <Highlight
             icon="camera-outline"
-            label="Most photos"
+            label="Najviac fotiek"
             value={`${title(o.biggestTrip.tripId)} · ${fmtInt(o.biggestTrip.items)}`}
             onPress={() => onOpenTrip(o.biggestTrip!.tripId)}
           />
@@ -111,7 +119,7 @@ export function StatsPanel({
         {o.busiestDay ? (
           <Highlight
             icon="flash-outline"
-            label="Busiest day"
+            label="Najrušnejší deň"
             value={`${formatDayLong(o.busiestDay.day)} · ${plural(o.busiestDay.count, 'photo')} · ${title(o.busiestDay.tripId)}`}
             onPress={() =>
               router.push({ pathname: '/trips/[tripId]/days/[day]', params: { tripId: o.busiestDay!.tripId, day: o.busiestDay!.day } })
@@ -121,15 +129,15 @@ export function StatsPanel({
         {o.farthestTrip ? (
           <Highlight
             icon="compass-outline"
-            label={`Farthest from ${HOME_NAME}`}
+            label={`Najďalej od ${HOME_NAME_FROM}`}
             value={`${title(o.farthestTrip.tripId)} · ${fmtInt(o.farthestTrip.km)} km`}
             onPress={() => onOpenTrip(o.farthestTrip!.tripId)}
           />
         ) : null}
         {o.topYear ? (
-          <Highlight icon="trophy-outline" label="Busiest year" value={`${o.topYear.year} · ${plural(o.topYear.trips, 'trip')}`} />
+          <Highlight icon="trophy-outline" label="Najrušnejší rok" value={`${o.topYear.year} · ${plural(o.topYear.trips, 'trip')}`} />
         ) : null}
-        {o.trips === 0 ? <Text style={styles.small}>Statistics appear once you have trips.</Text> : null}
+        {o.trips === 0 ? <Text style={styles.small}>Štatistiky sa zobrazia, keď pribudnú výlety.</Text> : null}
       </View>
     </View>
   );

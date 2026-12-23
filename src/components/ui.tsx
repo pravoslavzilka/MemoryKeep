@@ -108,7 +108,7 @@ export function Chip({
         {label}
       </Text>
       {onRemove ? (
-        <Pressable onPress={onRemove} hitSlop={8} accessibilityLabel={`Remove ${label}`}>
+        <Pressable onPress={onRemove} hitSlop={8} accessibilityLabel={`Odstrániť ${label}`}>
           <Icon name="close" size={14} color={active ? '#fff' : colors.muted} />
         </Pressable>
       ) : null}

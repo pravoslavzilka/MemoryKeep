@@ -21,10 +21,10 @@ export function contributionText(contributions: Contribution[], byId: Map<string
     return list.length ? `${label}: ${list.join(', ')}` : null;
   };
   return [
-    part('Photos', (c) => c.photos + c.videos),
-    part('Places', (c) => c.places),
-    part('Notes', (c) => c.notes),
-    part('Songs', (c) => c.songs),
+    part('Fotky', (c) => c.photos + c.videos),
+    part('Miesta', (c) => c.places),
+    part('Poznámky', (c) => c.notes),
+    part('Piesne', (c) => c.songs),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -95,7 +95,7 @@ export function TripCard({
           </View>
         ) : null}
         <Text style={styles.meta} numberOfLines={1}>
-          {[dates, counts || 'No photos yet', !summary.center && (summary.photoCount || summary.videoCount) ? 'not on map' : null]
+          {[dates, counts || 'Zatiaľ bez fotiek', !summary.center && (summary.photoCount || summary.videoCount) ? 'nie je na mape' : null]
             .filter(Boolean)
             .join(' · ')}
         </Text>

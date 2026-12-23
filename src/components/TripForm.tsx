@@ -42,9 +42,9 @@ export function TripFormFields({
     try {
       const name = await placeNameFor(around);
       if (name) set({ place: name });
-      else setLookupError('No place name found here.');
+      else setLookupError('Pre toto miesto sa nenašiel názov.');
     } catch {
-      setLookupError('Could not look the place up (offline?).');
+      setLookupError('Miesto sa nepodarilo vyhľadať (ste offline?).');
     } finally {
       setLooking(false);
     }
@@ -52,14 +52,14 @@ export function TripFormFields({
 
   return (
     <View style={{ gap: 18 }}>
-      <Field label="Title">
-        <Input value={value.title} onChangeText={(title) => set({ title })} placeholder="Dolomites 2026" autoFocus={!value.title} />
+      <Field label="Názov">
+        <Input value={value.title} onChangeText={(title) => set({ title })} placeholder="Dolomity 2026" autoFocus={!value.title} />
       </Field>
       <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
         <View style={{ flex: 1, minWidth: 200 }}>
-          <Field label="Start date" hint="Optional">
+          <Field label="Začiatok" hint="Nepovinné">
             <DateField
-              label="Start date"
+              label="Začiatok"
               value={value.startDate}
               onChange={(startDate) => set({ startDate })}
               max={value.endDate || undefined}
@@ -68,9 +68,9 @@ export function TripFormFields({
           </Field>
         </View>
         <View style={{ flex: 1, minWidth: 200 }}>
-          <Field label="End date" hint="Filled from photos if empty">
+          <Field label="Koniec" hint="Ak je prázdny, doplní sa z fotiek">
             <DateField
-              label="End date"
+              label="Koniec"
               value={value.endDate}
               onChange={(endDate) => set({ endDate })}
               min={value.startDate || undefined}
@@ -80,11 +80,11 @@ export function TripFormFields({
         </View>
       </View>
       <Field
-        label="Location"
+        label="Miesto"
         hint={
           around
-            ? '“Suggest from photos” sends the rough centre of the photos (about 1 km) to an online map service.'
-            : 'E.g. “High Tatras, Slovakia”.'
+            ? '„Navrhnúť z fotiek“ pošle približný stred fotiek (na cca 1 km) online mapovej službe.'
+            : 'Napr. „Vysoké Tatry, Slovensko“.'
         }
       >
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -92,23 +92,23 @@ export function TripFormFields({
             <Input
               value={value.place}
               onChangeText={(place) => set({ place })}
-              placeholder="High Tatras, Slovakia"
-              accessibilityLabel="Location"
+              placeholder="Vysoké Tatry, Slovensko"
+              accessibilityLabel="Miesto"
             />
           </View>
-          {around ? <Button title="Suggest from photos" icon="locate-outline" small onPress={() => void suggest()} busy={looking} /> : null}
+          {around ? <Button title="Navrhnúť z fotiek" icon="locate-outline" small onPress={() => void suggest()} busy={looking} /> : null}
         </View>
         {lookupError ? <Text style={{ color: colors.danger }}>{lookupError}</Text> : null}
       </Field>
-      <Field label="Icon" hint="Shown on the map pin and next to the title. Tap again to remove.">
+      <Field label="Ikona" hint="Zobrazí sa na mape a pri názve. Ďalším ťuknutím ju odstránite.">
         <IconPicker value={value.icon} onChange={(icon) => set({ icon })} />
       </Field>
-      <Field label="Description" hint="Markdown: **bold**, *italic*, # heading, - list">
+      <Field label="Popis" hint="Markdown: **tučné**, *kurzíva*, # nadpis, - zoznam">
         <Input
           value={value.description}
           onChangeText={(description) => set({ description })}
           multiline
-          placeholder="What was this trip about?"
+          placeholder="O čom bol tento výlet?"
         />
       </Field>
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}

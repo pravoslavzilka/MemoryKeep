@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { MemberPicker } from '@/components/members/Avatar';
 import { Button, Empty, Field, Icon, type IconName, ui } from '@/components/ui';
+import { plural } from '@/domain/format';
 import { useMembers } from '@/hooks/useMembers';
 import { notify } from '@/lib/confirm';
 import { resetImport, resolveDuplicates, startImport, useImport, type ItemStatus } from '@/media/importQueue';
@@ -12,15 +13,15 @@ import { pickMedia } from '@/media/pick';
 import { colors, radius } from '@/theme';
 
 const STATUS: Record<ItemStatus, { icon: IconName; color: string; label: string }> = {
-  queued: { icon: 'ellipse-outline', color: colors.muted, label: 'Waiting' },
-  reading: { icon: 'search-outline', color: colors.muted, label: 'Reading' },
-  'ready-to-import': { icon: 'ellipse-outline', color: colors.muted, label: 'Ready' },
-  duplicate: { icon: 'copy-outline', color: '#e67700', label: 'Already imported' },
-  importing: { icon: 'sync-outline', color: '#1971c2', label: 'Importing' },
-  done: { icon: 'checkmark-circle', color: '#2f9e44', label: 'Done' },
-  unsupported: { icon: 'eye-off-outline', color: '#e67700', label: 'Saved' },
-  failed: { icon: 'alert-circle', color: colors.danger, label: 'Failed' },
-  skipped: { icon: 'remove-circle-outline', color: colors.muted, label: 'Skipped' },
+  queued: { icon: 'ellipse-outline', color: colors.muted, label: 'Čaká' },
+  reading: { icon: 'search-outline', color: colors.muted, label: 'Načítava sa' },
+  'ready-to-import': { icon: 'ellipse-outline', color: colors.muted, label: 'Pripravené' },
+  duplicate: { icon: 'copy-outline', color: '#e67700', label: 'Už importované' },
+  importing: { icon: 'sync-outline', color: '#1971c2', label: 'Importuje sa' },
+  done: { icon: 'checkmark-circle', color: '#2f9e44', label: 'Hotovo' },
+  unsupported: { icon: 'eye-off-outline', color: '#e67700', label: 'Uložené' },
+  failed: { icon: 'alert-circle', color: colors.danger, label: 'Chyba' },
+  skipped: { icon: 'remove-circle-outline', color: colors.muted, label: 'Preskočené' },
 };
 
 export default function ImportScreen() {
@@ -41,7 +42,7 @@ export default function ImportScreen() {
       const files = await pickMedia();
       if (files.length) {
         resetImport();
-        void startImport(tripId, files, addedBy).catch((e: unknown) => notify('Import failed', e instanceof Error ? e.message : String(e)));
+        void startImport(tripId, files, addedBy).catch((e: unknown) => notify('Import zlyhal', e instanceof Error ? e.message : String(e)));
       }
     } finally {
       setPicking(false);
@@ -59,15 +60,15 @@ export default function ImportScreen() {
       <Stack.Screen options={{ title: 'Import' }} />
       <View style={[ui.page, { paddingBottom: 8 }]}>
         {members.length > 0 && !running ? (
-          <Field label="Photos by" hint="Who took these photos and videos (shown on each one; can be changed later).">
+          <Field label="Fotky od" hint="Kto nafotil tieto fotky a videá (zobrazí sa pri každej; dá sa neskôr zmeniť).">
             <MemberPicker members={members} value={addedBy} onChange={setBy} allowNone />
           </Field>
         ) : null}
         {otherRunning ? (
-          <Text style={ui.muted}>Another trip is importing right now. Wait for it to finish.</Text>
+          <Text style={ui.muted}>Práve prebieha import do iného výletu. Počkajte, kým skončí.</Text>
         ) : (
           <Button
-            title={items.length ? 'Import more photos & videos' : 'Choose photos & videos'}
+            title={items.length ? 'Importovať ďalšie fotky a videá' : 'Vybrať fotky a videá'}
             icon="images-outline"
             variant="primary"
             onPress={pick}
@@ -79,35 +80,33 @@ export default function ImportScreen() {
           <View style={ui.card}>
             <Text style={styles.summary}>
               {state.phase === 'analyzing'
-                ? `Reading dates and places… (${items.filter((i) => i.status !== 'queued' && i.status !== 'reading').length}/${items.length})`
+                ? `Načítavajú sa dátumy a miesta… (${items.filter((i) => i.status !== 'queued' && i.status !== 'reading').length}/${items.length})`
                 : state.phase === 'importing'
-                  ? `Importing ${finished} / ${items.length}`
+                  ? `Importuje sa ${finished} / ${items.length}`
                   : state.phase === 'finished'
-                    ? `Finished — ${finished - failed - skipped} added${skipped ? `, ${skipped} skipped` : ''}${failed ? `, ${failed} failed` : ''}`
-                    : `${items.length} files`}
+                    ? `Hotovo — pridané: ${finished - failed - skipped}${skipped ? `, preskočené: ${skipped}` : ''}${failed ? `, chyby: ${failed}` : ''}`
+                    : plural(items.length, ['súbor', 'súbory', 'súborov'])}
             </Text>
             <View style={styles.bar}>
               <View style={[styles.fill, { width: `${(finished / items.length) * 100}%` }]} />
             </View>
             {unsupported ? (
               <Text style={ui.small}>
-                {unsupported} HEIC photo{unsupported === 1 ? ' was' : 's were'} saved, but could not be converted for display. The originals
-                show on iPhone/Android and in Safari.
+                HEIC fotky uložené, ale nedali sa previesť na zobrazenie: {unsupported}. Originály sa zobrazia na iPhone/Androide a v
+                Safari.
               </Text>
             ) : null}
             {state.phase === 'finished' ? (
-              <Button title="Back to the trip" icon="map-outline" onPress={() => router.back()} style={{ marginTop: 8 }} />
+              <Button title="Späť na výlet" icon="map-outline" onPress={() => router.back()} style={{ marginTop: 8 }} />
             ) : null}
           </View>
         ) : null}
         {mine && state.phase === 'confirm-duplicates' ? (
           <View style={[ui.card, styles.question]}>
-            <Text style={styles.summary}>
-              {state.duplicates} of these {state.duplicates === 1 ? 'is' : 'are'} already in this trip (same name, size and time).
-            </Text>
+            <Text style={styles.summary}>Už vo výlete (rovnaký názov, veľkosť a čas): {state.duplicates}.</Text>
             <View style={ui.row}>
-              <Button title="Skip them" icon="play-skip-forward-outline" variant="primary" onPress={() => resolveDuplicates(true)} />
-              <Button title="Import anyway" onPress={() => resolveDuplicates(false)} />
+              <Button title="Preskočiť ich" icon="play-skip-forward-outline" variant="primary" onPress={() => resolveDuplicates(true)} />
+              <Button title="Importovať aj tak" onPress={() => resolveDuplicates(false)} />
             </View>
           </View>
         ) : null}
@@ -119,8 +118,8 @@ export default function ImportScreen() {
         ListEmptyComponent={
           <Empty
             icon="cloud-upload-outline"
-            title="Add photos and videos"
-            text="Dates, places and time zones are read from each file. Originals are kept untouched."
+            title="Pridajte fotky a videá"
+            text="Dátumy, miesta a časové pásma sa načítajú z každého súboru. Originály zostanú nedotknuté."
           />
         }
         renderItem={({ item }) => {

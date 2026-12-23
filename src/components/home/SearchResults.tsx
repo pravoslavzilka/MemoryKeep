@@ -12,14 +12,14 @@ import { TripCard } from '../trips/TripCard';
 import { Icon, SectionTitle, type IconName } from '../ui';
 
 const KIND: Record<SearchDocKind, { icon: IconName; label: string }> = {
-  title: { icon: 'map-outline', label: 'Title' },
-  description: { icon: 'document-text-outline', label: 'About' },
-  fact: { icon: 'stats-chart-outline', label: 'Fact' },
-  note: { icon: 'create-outline', label: 'Note' },
-  caption: { icon: 'image-outline', label: 'Caption' },
-  song: { icon: 'musical-notes-outline', label: 'Song' },
-  place: { icon: 'location-outline', label: 'Location' },
-  member: { icon: 'person-outline', label: 'Member' },
+  title: { icon: 'map-outline', label: 'Názov' },
+  description: { icon: 'document-text-outline', label: 'Popis' },
+  fact: { icon: 'stats-chart-outline', label: 'Údaj' },
+  note: { icon: 'create-outline', label: 'Poznámka' },
+  caption: { icon: 'image-outline', label: 'Popis fotky' },
+  song: { icon: 'musical-notes-outline', label: 'Pieseň' },
+  place: { icon: 'location-outline', label: 'Miesto' },
+  member: { icon: 'person-outline', label: 'Člen' },
 };
 
 export function SearchResults({
@@ -67,13 +67,15 @@ export function SearchResults({
 
   return (
     <View style={styles.root}>
-      <SectionTitle>Places</SectionTitle>
-      {placesLoading ? <Text style={styles.muted}>Looking up “{query}” on the map…</Text> : null}
-      {placesError ? <Text style={styles.muted}>Place search needs internet ({placesError}). Showing text matches only.</Text> : null}
-      {!placesLoading && !placesError && places.length === 0 && query.trim().length >= 3 ? (
-        <Text style={styles.muted}>No place called “{query}” found.</Text>
+      <SectionTitle>Miesta</SectionTitle>
+      {placesLoading ? <Text style={styles.muted}>Hľadám „{query}“ na mape…</Text> : null}
+      {placesError ? (
+        <Text style={styles.muted}>Hľadanie miest potrebuje internet ({placesError}). Zobrazujú sa len zhody v texte.</Text>
       ) : null}
-      {query.trim().length < 3 ? <Text style={styles.muted}>Type at least 3 letters to search places.</Text> : null}
+      {!placesLoading && !placesError && places.length === 0 && query.trim().length >= 3 ? (
+        <Text style={styles.muted}>Miesto „{query}“ sa nenašlo.</Text>
+      ) : null}
+      {query.trim().length < 3 ? <Text style={styles.muted}>Na hľadanie miest napíšte aspoň 3 písmená.</Text> : null}
       {places.length ? (
         <View style={styles.places}>
           {places.map((p) => {
@@ -109,28 +111,29 @@ export function SearchResults({
         placeTrips.length ? (
           <View style={styles.list}>
             <Text style={styles.heading}>
-              {plural(placeTrips.length, 'trip')} at {selectedPlace.name}
+              {selectedPlace.name}: {plural(placeTrips.length, 'trip')}
             </Text>
             {placeTrips.map((t) =>
               card(
                 t.tripId,
                 <Text style={styles.hitText}>
-                  <Icon name="location-outline" size={12} color={colors.accent} /> {plural(t.count, 'photo or note', 'photos & notes')}{' '}
-                  taken there
+                  <Icon name="location-outline" size={12} color={colors.accent} /> {plural(t.count, 'photoOrNote')} z tohto miesta
                 </Text>,
               ),
             )}
           </View>
         ) : (
-          <Text style={styles.muted}>No photos or notes at {selectedPlace.name} yet.</Text>
+          <Text style={styles.muted}>Z miesta {selectedPlace.name} zatiaľ nie sú žiadne fotky ani poznámky.</Text>
         )
       ) : places.length > 0 ? (
-        <Text style={styles.muted}>None of these places has photos or notes from your trips — tap one to look at it on the map.</Text>
+        <Text style={styles.muted}>Z týchto miest nemáte z výletov žiadne fotky ani poznámky — ťuknutím si miesto pozriete na mape.</Text>
       ) : null}
 
-      <SectionTitle>Text in trips</SectionTitle>
+      <SectionTitle>Text vo výletoch</SectionTitle>
       {textMatches.length === 0 ? (
-        <Text style={styles.muted}>No trip mentions “{query}” in its title, description, facts, notes, captions, board or members.</Text>
+        <Text style={styles.muted}>
+          Žiadny výlet nespomína „{query}“ v názve, mieste, popise, údajoch, poznámkach, popisoch fotiek, piesňach ani členoch.
+        </Text>
       ) : (
         <View style={styles.list}>
           {textMatches.map((m) =>
@@ -151,7 +154,7 @@ export function SearchResults({
           )}
         </View>
       )}
-      {nothing && !placesError ? <Text style={styles.muted}>Nothing found. Try another place or word.</Text> : null}
+      {nothing && !placesError ? <Text style={styles.muted}>Nič sa nenašlo. Skúste iné miesto alebo slovo.</Text> : null}
     </View>
   );
 }

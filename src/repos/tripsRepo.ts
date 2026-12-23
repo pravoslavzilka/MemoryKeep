@@ -55,7 +55,7 @@ const MAX_PLACE = 120;
 function cleanPlace(place: string | null | undefined): string | null {
   const p = (place ?? '').trim();
   if (!p) return null;
-  if (p.length > MAX_PLACE) throw new ValidationError(`Trip location can have at most ${MAX_PLACE} characters`);
+  if (p.length > MAX_PLACE) throw new ValidationError(`Miesto výletu môže mať najviac ${MAX_PLACE} znakov`);
   return p;
 }
 
@@ -67,7 +67,7 @@ function spread<T>(list: T[], n: number): T[] {
 
 function cleanTitle(title: string): string {
   const t = title.trim();
-  if (!t) throw new ValidationError('Trip title must not be empty');
+  if (!t) throw new ValidationError('Názov výletu nesmie byť prázdny');
   return t;
 }
 
@@ -76,7 +76,7 @@ function cleanFacts(facts: TripFact[]): TripFact[] {
 }
 
 function checkRange(start: ISODate | null, end: ISODate | null) {
-  if (start && end && start > end) throw new ValidationError('Trip end date is before its start date');
+  if (start && end && start > end) throw new ValidationError('Koniec výletu je pred jeho začiatkom');
 }
 
 const PREVIEWS = 6;
@@ -221,7 +221,7 @@ export function createTripsRepo(ctx: RepoContext) {
           .from(media)
           .where(and(eq(media.id, patch.coverMediaId), eq(media.tripId, id), isNull(media.deletedAt)))
           .get();
-        if (!m) throw new ValidationError('Cover media must belong to this trip');
+        if (!m) throw new ValidationError('Titulná fotka musí patriť k tomuto výletu');
       }
       await db
         .update(trips)

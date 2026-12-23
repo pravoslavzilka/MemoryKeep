@@ -29,10 +29,10 @@ export default function TripsGallery() {
     const groups = new Map<string, TripSummary[]>();
     for (const s of data?.summaries ?? []) {
       const start = s.trip.startDate ?? s.firstTakenAt?.slice(0, 10) ?? null;
-      const key = start ? start.slice(0, 4) : 'No date';
+      const key = start ? start.slice(0, 4) : 'Bez dátumu';
       groups.set(key, [...(groups.get(key) ?? []), s]);
     }
-    return [...groups].sort(([a], [b]) => (a === 'No date' ? 1 : b === 'No date' ? -1 : b.localeCompare(a)));
+    return [...groups].sort(([a], [b]) => (a === 'Bez dátumu' ? 1 : b === 'Bez dátumu' ? -1 : b.localeCompare(a)));
   }, [data]);
 
   const contributionsBy = useMemo(() => {
@@ -52,8 +52,8 @@ export default function TripsGallery() {
       {years.length === 0 ? (
         <Empty
           icon="albums-outline"
-          title="No trips yet"
-          action={<Button title="Create a trip" icon="add" variant="primary" onPress={() => router.push('/trips/new')} />}
+          title="Zatiaľ žiadne výlety"
+          action={<Button title="Vytvoriť výlet" icon="add" variant="primary" onPress={() => router.push('/trips/new')} />}
         />
       ) : null}
       {years.map(([year, trips]) => (

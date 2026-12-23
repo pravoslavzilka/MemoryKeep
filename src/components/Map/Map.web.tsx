@@ -20,6 +20,7 @@ import {
   pinLayers,
   pointLayers,
 } from './layers';
+import { slovakTextField } from './style';
 import type { MapProps } from './types';
 
 const WORLD: [number, number, number, number] = [-170, -60, 170, 75];
@@ -46,8 +47,23 @@ export default function Map(props: MapProps) {
       bounds: vp?.bounds ?? WORLD,
       fitBoundsOptions: { padding: vp?.padding ?? 40, maxZoom: vp?.maxZoom ?? 15 },
       attributionControl: { compact: true },
+      locale: {
+        'AttributionControl.ToggleAttribution': 'Zobraziť zdroje mapy',
+        'Map.Title': 'Mapa',
+        'NavigationControl.ZoomIn': 'Priblížiť',
+        'NavigationControl.ZoomOut': 'Oddialiť',
+        'NavigationControl.ResetBearing': 'Natočiť na sever',
+      },
     });
     mapRef.current = map;
+    // Place names in Slovak (the style asks for English ones).
+    map.once('styledata', () => {
+      for (const layer of map.getStyle().layers) {
+        if (layer.type !== 'symbol') continue;
+        const sk = slovakTextField(map.getLayoutProperty(layer.id, 'text-field'));
+        if (sk) map.setLayoutProperty(layer.id, 'text-field', sk as never);
+      }
+    });
     // Zoom buttons only for mouse users (touch can pinch); kept below the screens' floating buttons.
     if (!window.matchMedia('(pointer: coarse)').matches) {
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
