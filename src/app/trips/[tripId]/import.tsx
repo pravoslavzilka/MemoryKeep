@@ -3,7 +3,9 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Button, Empty, Icon, type IconName, ui } from '@/components/ui';
+import { MemberPicker } from '@/components/members/Avatar';
+import { Button, Empty, Field, Icon, type IconName, ui } from '@/components/ui';
+import { useMembers } from '@/hooks/useMembers';
 import { notify } from '@/lib/confirm';
 import { resetImport, resolveDuplicates, startImport, useImport, type ItemStatus } from '@/media/importQueue';
 import { pickMedia } from '@/media/pick';
@@ -25,6 +27,10 @@ export default function ImportScreen() {
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
   const state = useImport();
   const [picking, setPicking] = useState(false);
+  const { members, meId } = useMembers();
+  // undefined = follow "me" (the member using this device) until someone else is chosen.
+  const [by, setBy] = useState<string | null | undefined>(undefined);
+  const addedBy = by === undefined ? meId : by;
   const mine = state.tripId === tripId;
   const otherRunning = !mine && (state.phase === 'analyzing' || state.phase === 'importing' || state.phase === 'confirm-duplicates');
   const running = mine && (state.phase === 'analyzing' || state.phase === 'importing');
@@ -35,7 +41,7 @@ export default function ImportScreen() {
       const files = await pickMedia();
       if (files.length) {
         resetImport();
-        void startImport(tripId, files).catch((e: unknown) => notify('Import failed', e instanceof Error ? e.message : String(e)));
+        void startImport(tripId, files, addedBy).catch((e: unknown) => notify('Import failed', e instanceof Error ? e.message : String(e)));
       }
     } finally {
       setPicking(false);
@@ -52,6 +58,11 @@ export default function ImportScreen() {
     <View style={styles.root}>
       <Stack.Screen options={{ title: 'Import' }} />
       <View style={[ui.page, { paddingBottom: 8 }]}>
+        {members.length > 0 && !running ? (
+          <Field label="Photos by" hint="Who took these photos and videos (shown on each one; can be changed later).">
+            <MemberPicker members={members} value={addedBy} onChange={setBy} allowNone />
+          </Field>
+        ) : null}
         {otherRunning ? (
           <Text style={ui.muted}>Another trip is importing right now. Wait for it to finish.</Text>
         ) : (
@@ -80,8 +91,8 @@ export default function ImportScreen() {
             </View>
             {unsupported ? (
               <Text style={ui.small}>
-                {unsupported} HEIC photo{unsupported === 1 ? ' was' : 's were'} saved, but this browser can’t display HEIC. They show on
-                iPhone/Android and in Safari.
+                {unsupported} HEIC photo{unsupported === 1 ? ' was' : 's were'} saved, but could not be converted for display. The originals
+                show on iPhone/Android and in Safari.
               </Text>
             ) : null}
             {state.phase === 'finished' ? (

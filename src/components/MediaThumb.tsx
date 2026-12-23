@@ -39,7 +39,7 @@ export function MediaThumb({ media, size, onPress, selected }: { media: Media; s
             size={22}
             color={media.status === 'failed' ? colors.danger : colors.muted}
           />
-          {unsupported ? <Text style={styles.note}>HEIC: not viewable in this browser</Text> : null}
+          {unsupported ? <Text style={styles.note}>HEIC: could not be converted</Text> : null}
           {media.status === 'failed' ? <Text style={styles.note}>Import failed</Text> : null}
         </View>
       )}

@@ -1,0 +1,220 @@
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { HOME_NAME } from '@/config';
+import { formatDayLong, plural } from '@/domain/format';
+import type { MemberStat, Overview } from '@/domain/stats';
+import type { Person, UUID } from '@/domain/types';
+import type { TripSummary } from '@/repos';
+import { colors, radius } from '@/theme';
+
+import { Avatar } from '../members/Avatar';
+import { Icon, SectionTitle, type IconName } from '../ui';
+
+const fmtInt = (n: number) => Math.round(n).toLocaleString('en-US').replace(/,/g, ' ');
+
+/** Totals, member leaderboard and highlights across all trips. */
+export function StatsPanel({
+  overview,
+  summaries,
+  byId,
+  onOpenTrip,
+}: {
+  overview: Overview;
+  summaries: TripSummary[];
+  byId: Map<UUID, Person>;
+  onOpenTrip: (id: UUID) => void;
+}) {
+  const o = overview;
+  const tripOf = (id: UUID) => summaries.find((s) => s.trip.id === id)?.trip;
+  const title = (id: UUID) => {
+    const t = tripOf(id);
+    return t ? `${t.icon ? `${t.icon} ` : ''}${t.title}` : '';
+  };
+  const ranked = o.members.filter((m) => byId.has(m.personId) && m.score > 0);
+  const top = ranked[0];
+  const maxScore = top?.score ?? 1;
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.grid}>
+        <Big icon="map-outline" value={fmtInt(o.trips)} label={o.trips === 1 ? 'trip' : 'trips'} />
+        <Big icon="calendar-outline" value={fmtInt(o.days)} label="days away" />
+        <Big icon="images-outline" value={fmtInt(o.photos + o.videos)} label="photos & videos" />
+        <Big icon="trail-sign-outline" value={fmtInt(o.km)} label="km between places" />
+        <Big icon="create-outline" value={fmtInt(o.notes)} label="notes" />
+        <Big icon="chatbubbles-outline" value={fmtInt(o.posts)} label="board posts" />
+      </View>
+
+      {top ? (
+        <View style={styles.star}>
+          <Avatar person={byId.get(top.personId)} size={46} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.starLabel}>MOST ACTIVE MEMBER</Text>
+            <Text style={styles.starName}>{byId.get(top.personId)!.name}</Text>
+            <Text style={styles.small}>{memberLine(top)}</Text>
+          </View>
+          <Text style={styles.trophy}>🏆</Text>
+        </View>
+      ) : null}
+
+      {ranked.length > 1 ? (
+        <View style={styles.card}>
+          <SectionTitle>Members</SectionTitle>
+          {ranked.map((m, i) => (
+            <View key={m.personId} style={styles.member}>
+              <Text style={styles.rank}>{i + 1}</Text>
+              <Avatar person={byId.get(m.personId)} size={26} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={styles.memberName}>{byId.get(m.personId)!.name}</Text>
+                <View style={styles.barTrack}>
+                  <View
+                    style={[
+                      styles.bar,
+                      { width: `${(m.score / maxScore) * 100}%`, backgroundColor: byId.get(m.personId)!.color ?? colors.accent },
+                    ]}
+                  />
+                </View>
+                <Text style={styles.small}>{memberLine(m)}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      <View style={styles.card}>
+        <SectionTitle>Highlights</SectionTitle>
+        {o.mostTravelled && byId.has(o.mostTravelled.personId) ? (
+          <Highlight
+            icon="airplane-outline"
+            label="Most trips"
+            value={`${byId.get(o.mostTravelled.personId)!.name} · ${plural(o.mostTravelled.trips, 'trip')}`}
+            onPress={() => router.push('/members')}
+          />
+        ) : null}
+        {o.longestTrip ? (
+          <Highlight
+            icon="hourglass-outline"
+            label="Longest trip"
+            value={`${title(o.longestTrip.tripId)} · ${plural(o.longestTrip.days, 'day')}`}
+            onPress={() => onOpenTrip(o.longestTrip!.tripId)}
+          />
+        ) : null}
+        {o.biggestTrip ? (
+          <Highlight
+            icon="camera-outline"
+            label="Most photos"
+            value={`${title(o.biggestTrip.tripId)} · ${fmtInt(o.biggestTrip.items)}`}
+            onPress={() => onOpenTrip(o.biggestTrip!.tripId)}
+          />
+        ) : null}
+        {o.busiestDay ? (
+          <Highlight
+            icon="flash-outline"
+            label="Busiest day"
+            value={`${formatDayLong(o.busiestDay.day)} · ${plural(o.busiestDay.count, 'photo')} · ${title(o.busiestDay.tripId)}`}
+            onPress={() =>
+              router.push({ pathname: '/trips/[tripId]/days/[day]', params: { tripId: o.busiestDay!.tripId, day: o.busiestDay!.day } })
+            }
+          />
+        ) : null}
+        {o.farthestTrip ? (
+          <Highlight
+            icon="compass-outline"
+            label={`Farthest from ${HOME_NAME}`}
+            value={`${title(o.farthestTrip.tripId)} · ${fmtInt(o.farthestTrip.km)} km`}
+            onPress={() => onOpenTrip(o.farthestTrip!.tripId)}
+          />
+        ) : null}
+        {o.topYear ? (
+          <Highlight icon="trophy-outline" label="Busiest year" value={`${o.topYear.year} · ${plural(o.topYear.trips, 'trip')}`} />
+        ) : null}
+        {o.trips === 0 ? <Text style={styles.small}>Statistics appear once you have trips.</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+function memberLine(m: MemberStat): string {
+  return [
+    plural(m.trips, 'trip'),
+    m.photos + m.videos ? plural(m.photos + m.videos, 'photo') : null,
+    m.places ? plural(m.places, 'place') : null,
+    m.notes ? plural(m.notes, 'note') : null,
+    m.posts ? plural(m.posts, 'post') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function Big({ icon, value, label }: { icon: IconName; value: string; label: string }) {
+  return (
+    <View style={styles.big}>
+      <Icon name={icon} size={18} color={colors.accent} />
+      <Text style={styles.bigValue}>{value}</Text>
+      <Text style={styles.bigLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function Highlight({ icon, label, value, onPress }: { icon: IconName; label: string; value: string; onPress?: () => void }) {
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} style={styles.highlight} accessibilityRole={onPress ? 'button' : undefined}>
+      <Icon name={icon} size={18} color={colors.muted} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.hlLabel}>{label}</Text>
+        <Text style={styles.hlValue} numberOfLines={2}>
+          {value}
+        </Text>
+      </View>
+      {onPress ? <Icon name="chevron-forward" size={16} color={colors.muted} /> : null}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { gap: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  big: {
+    flexGrow: 1,
+    flexBasis: 110,
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    padding: 10,
+    gap: 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  bigValue: { fontSize: 22, fontWeight: '800', color: colors.text },
+  bigLabel: { fontSize: 12, color: colors.muted },
+  star: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: radius.md,
+    backgroundColor: '#fff4e6',
+    borderWidth: 1,
+    borderColor: '#ffd8a8',
+  },
+  starLabel: { fontSize: 11, fontWeight: '800', color: colors.accent, letterSpacing: 0.6 },
+  starName: { fontSize: 19, fontWeight: '800', color: colors.text },
+  trophy: { fontSize: 30 },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    padding: 12,
+    gap: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  member: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rank: { width: 16, fontWeight: '800', color: colors.muted, textAlign: 'center' },
+  memberName: { fontWeight: '700', color: colors.text },
+  barTrack: { height: 6, borderRadius: 3, backgroundColor: '#f1efea', overflow: 'hidden' },
+  bar: { height: 6, borderRadius: 3 },
+  small: { fontSize: 12, color: colors.muted },
+  highlight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  hlLabel: { fontSize: 12, color: colors.muted },
+  hlValue: { fontSize: 14, fontWeight: '600', color: colors.text },
+});

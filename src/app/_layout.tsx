@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { repairHeicPhotos } from '@/media/importQueue';
 import { initRepos } from '@/repos';
 import { colors } from '@/theme';
 
@@ -17,7 +18,11 @@ export default function RootLayout() {
 
   useEffect(() => {
     initRepos().then(
-      () => setState('ready'),
+      () => {
+        setState('ready');
+        // HEIC photos imported before HEIC conversion existed get their thumbnails now.
+        void repairHeicPhotos();
+      },
       (e: unknown) => setState(e instanceof Error ? e : new Error(String(e))),
     );
   }, []);
@@ -61,6 +66,8 @@ export default function RootLayout() {
           <Stack.Screen name="trips/[tripId]/index" options={{ headerShown: false, title: 'Trip' }} />
           <Stack.Screen name="trips/[tripId]/media/[mediaId]" options={{ headerShown: false, title: 'Photo' }} />
           <Stack.Screen name="trips/new" options={{ title: 'New trip', presentation: 'modal' }} />
+          <Stack.Screen name="members" options={{ title: 'Members' }} />
+          <Stack.Screen name="trips/[tripId]/days/[day]" options={{ headerShown: false, title: 'Day' }} />
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>

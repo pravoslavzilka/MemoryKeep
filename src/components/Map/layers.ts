@@ -26,6 +26,11 @@ export const lineLayers: NoSource<LineLayerSpecification>[] = [
 ];
 
 const isCluster = ['has', 'point_count'] as const;
+const hasIcon = ['!=', ['get', 'icon'], ''];
+
+/** Map image ids for trip emoji are this prefix + the emoji (generated on demand on web). */
+export const EMOJI_IMAGE_PREFIX = 'emoji:';
+export const TRIP_ICON_LAYER = 'mk-trip-icons';
 const notCluster = ['!', ['has', 'point_count']] as const;
 
 export const clusterLayers: NoSource<CircleLayerSpecification | SymbolLayerSpecification>[] = [
@@ -87,10 +92,21 @@ export const pointLayers: NoSource<CircleLayerSpecification | SymbolLayerSpecifi
     type: 'circle',
     filter: ['all', notCluster, ['==', ['get', 'kind'], 'trip']] as never,
     paint: {
-      'circle-color': ['get', 'color'] as never,
-      'circle-radius': 10,
-      'circle-stroke-color': '#ffffff',
+      // With an icon: white disc ringed in the trip colour, emoji on top (mk-trip-icons).
+      'circle-color': ['case', hasIcon, '#ffffff', ['get', 'color']] as never,
+      'circle-radius': ['case', hasIcon, 17, 10] as never,
+      'circle-stroke-color': ['case', hasIcon, ['get', 'color'], '#ffffff'] as never,
       'circle-stroke-width': 3,
+    },
+  },
+  {
+    id: TRIP_ICON_LAYER,
+    type: 'symbol',
+    filter: ['all', notCluster, ['==', ['get', 'kind'], 'trip'], hasIcon] as never,
+    layout: {
+      'icon-image': ['concat', EMOJI_IMAGE_PREFIX, ['get', 'icon']] as never,
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
     },
   },
   {
@@ -101,7 +117,7 @@ export const pointLayers: NoSource<CircleLayerSpecification | SymbolLayerSpecifi
       'text-field': ['get', 'title'] as never,
       'text-font': MAP_FONT_BOLD,
       'text-size': 13,
-      'text-offset': [0, 1.3],
+      'text-offset': ['case', hasIcon, ['literal', [0, 1.7]], ['literal', [0, 1.3]]] as never,
       'text-anchor': 'top',
       'text-optional': true,
     },
@@ -143,5 +159,5 @@ export const pinLayers: NoSource<CircleLayerSpecification>[] = [
 ];
 
 /** Layers that respond to taps on individual points. */
-export const PRESSABLE_POINT_LAYERS = ['mk-media', 'mk-entries', 'mk-trips', 'mk-trip-titles'];
+export const PRESSABLE_POINT_LAYERS = ['mk-media', 'mk-entries', 'mk-trips', 'mk-trip-titles', TRIP_ICON_LAYER];
 export const CLUSTER_LAYER = 'mk-clusters';

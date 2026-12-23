@@ -14,7 +14,7 @@ import { StyleSheet, View } from 'react-native';
 import { MAP_STYLE_URL } from '@/config';
 
 import { labelsToGeoJSON, linesToGeoJSON, pinToGeoJSON, pointsToGeoJSON } from './geojson';
-import { clusterLayers, labelLayers, lineLayers, pinLayers, pointLayers, SOURCE } from './layers';
+import { clusterLayers, labelLayers, lineLayers, pinLayers, pointLayers, SOURCE, TRIP_ICON_LAYER } from './layers';
 import type { MapProps } from './types';
 
 const WORLD: [number, number, number, number] = [-170, -60, 170, 75];
@@ -84,7 +84,8 @@ export default function Map(props: MapProps) {
             if (props.id) onPointPress?.(String(props.id));
           }}
         >
-          {[...clusterLayers, ...pointLayers].map((l) => (
+          {/* Emoji trip icons need images generated at runtime (web only); native shows the plain trip marker. */}
+          {[...clusterLayers, ...pointLayers.filter((l) => l.id !== TRIP_ICON_LAYER)].map((l) => (
             <Layer key={l.id} {...asLayer(l)} />
           ))}
         </GeoJSONSource>

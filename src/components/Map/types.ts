@@ -13,6 +13,8 @@ export interface MapPoint {
   color: string;
   /** Shown next to trip markers. */
   title?: string;
+  /** Emoji drawn inside trip markers (web; native shows the plain marker). */
+  icon?: string | null;
   /** Faded out (e.g. not in the focused day). */
   dim?: boolean;
 }

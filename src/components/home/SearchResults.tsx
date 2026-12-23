@@ -1,0 +1,186 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { plural } from '@/domain/format';
+import type { SearchDocKind, TripMatch } from '@/domain/search';
+import type { Contribution } from '@/domain/stats';
+import type { Person, UUID } from '@/domain/types';
+import type { Place } from '@/lib/geocode';
+import type { TripSummary } from '@/repos';
+import { colors, radius } from '@/theme';
+
+import { TripCard } from '../trips/TripCard';
+import { Icon, SectionTitle, type IconName } from '../ui';
+
+const KIND: Record<SearchDocKind, { icon: IconName; label: string }> = {
+  title: { icon: 'map-outline', label: 'Title' },
+  description: { icon: 'document-text-outline', label: 'About' },
+  fact: { icon: 'stats-chart-outline', label: 'Fact' },
+  note: { icon: 'create-outline', label: 'Note' },
+  caption: { icon: 'image-outline', label: 'Caption' },
+  post: { icon: 'chatbubble-outline', label: 'Board' },
+  member: { icon: 'person-outline', label: 'Member' },
+};
+
+export function SearchResults({
+  query,
+  places,
+  placesLoading,
+  placesError,
+  selectedPlace,
+  onSelectPlace,
+  placeTrips,
+  placeTripCount,
+  textMatches,
+  summaries,
+  peopleOf,
+  contributionsOf,
+  byId,
+  onOpenTrip,
+}: {
+  query: string;
+  places: Place[];
+  placesLoading: boolean;
+  placesError: string | null;
+  selectedPlace: Place | null;
+  onSelectPlace: (p: Place) => void;
+  placeTrips: { tripId: UUID; count: number }[];
+  /** Trips at each found place (by place id). */
+  placeTripCount: (placeId: string) => number;
+  textMatches: TripMatch[];
+  summaries: TripSummary[];
+  peopleOf: (tripId: UUID) => Person[];
+  contributionsOf: (tripId: UUID) => Contribution[];
+  byId: Map<UUID, Person>;
+  onOpenTrip: (id: UUID) => void;
+}) {
+  const summary = (id: UUID) => summaries.find((s) => s.trip.id === id);
+  const card = (id: UUID, children?: React.ReactNode) => {
+    const s = summary(id);
+    return s ? (
+      <TripCard key={id} summary={s} people={peopleOf(id)} contributions={contributionsOf(id)} byId={byId} onPress={() => onOpenTrip(id)}>
+        {children}
+      </TripCard>
+    ) : null;
+  };
+  const nothing = !placesLoading && placeTrips.length === 0 && textMatches.length === 0;
+
+  return (
+    <View style={styles.root}>
+      <SectionTitle>Places</SectionTitle>
+      {placesLoading ? <Text style={styles.muted}>Looking up “{query}” on the map…</Text> : null}
+      {placesError ? <Text style={styles.muted}>Place search needs internet ({placesError}). Showing text matches only.</Text> : null}
+      {!placesLoading && !placesError && places.length === 0 && query.trim().length >= 3 ? (
+        <Text style={styles.muted}>No place called “{query}” found.</Text>
+      ) : null}
+      {query.trim().length < 3 ? <Text style={styles.muted}>Type at least 3 letters to search places.</Text> : null}
+      {places.length ? (
+        <View style={styles.places}>
+          {places.map((p) => {
+            const on = selectedPlace?.id === p.id;
+            return (
+              <Pressable
+                key={p.id}
+                onPress={() => onSelectPlace(p)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                style={[styles.place, on && styles.placeOn]}
+              >
+                <Icon name="location" size={14} color={on ? '#fff' : colors.accent} />
+                <View style={styles.placeText}>
+                  <Text style={[styles.placeName, on && { color: '#fff' }]} numberOfLines={1}>
+                    {p.name}
+                  </Text>
+                  <Text style={[styles.placeDetail, on && { color: '#ddd' }]} numberOfLines={1}>
+                    {p.detail}
+                  </Text>
+                </View>
+                {placeTripCount(p.id) > 0 ? (
+                  <View style={[styles.count, on && { backgroundColor: '#fff' }]}>
+                    <Text style={[styles.countText, on && { color: colors.text }]}>{plural(placeTripCount(p.id), 'trip')}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {selectedPlace ? (
+        placeTrips.length ? (
+          <View style={styles.list}>
+            <Text style={styles.heading}>
+              {plural(placeTrips.length, 'trip')} at {selectedPlace.name}
+            </Text>
+            {placeTrips.map((t) =>
+              card(
+                t.tripId,
+                <Text style={styles.hitText}>
+                  <Icon name="location-outline" size={12} color={colors.accent} /> {plural(t.count, 'photo or note', 'photos & notes')}{' '}
+                  taken there
+                </Text>,
+              ),
+            )}
+          </View>
+        ) : (
+          <Text style={styles.muted}>No photos or notes at {selectedPlace.name} yet.</Text>
+        )
+      ) : places.length > 0 ? (
+        <Text style={styles.muted}>None of these places has photos or notes from your trips — tap one to look at it on the map.</Text>
+      ) : null}
+
+      <SectionTitle>Text in trips</SectionTitle>
+      {textMatches.length === 0 ? (
+        <Text style={styles.muted}>No trip mentions “{query}” in its title, description, facts, notes, captions, board or members.</Text>
+      ) : (
+        <View style={styles.list}>
+          {textMatches.map((m) =>
+            card(
+              m.tripId,
+              <View style={styles.hits}>
+                {m.hits.map((h, i) => (
+                  <View key={i} style={styles.hit}>
+                    <Icon name={KIND[h.kind].icon} size={12} color={colors.muted} />
+                    <Text style={styles.hitText} numberOfLines={2}>
+                      <Text style={styles.hitKind}>{KIND[h.kind].label}: </Text>
+                      {h.snippet}
+                    </Text>
+                  </View>
+                ))}
+              </View>,
+            ),
+          )}
+        </View>
+      )}
+      {nothing && !placesError ? <Text style={styles.muted}>Nothing found. Try another place or word.</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { gap: 10 },
+  muted: { color: colors.muted, fontSize: 13 },
+  places: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  place: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.md,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    maxWidth: 280,
+  },
+  placeOn: { backgroundColor: colors.chipActive, borderColor: colors.chipActive },
+  placeText: { flexShrink: 1 },
+  count: { backgroundColor: '#fff4e6', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
+  countText: { fontSize: 11, fontWeight: '700', color: colors.accent },
+  placeName: { fontWeight: '700', color: colors.text, fontSize: 14 },
+  placeDetail: { color: colors.muted, fontSize: 11 },
+  heading: { fontWeight: '700', color: colors.text },
+  list: { gap: 8 },
+  hits: { gap: 2, marginTop: 2 },
+  hit: { flexDirection: 'row', gap: 4, alignItems: 'flex-start' },
+  hitText: { fontSize: 12, color: colors.text, flex: 1 },
+  hitKind: { fontWeight: '700', color: colors.muted },
+});

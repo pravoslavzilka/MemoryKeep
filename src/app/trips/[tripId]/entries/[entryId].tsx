@@ -4,12 +4,14 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { LocationPicker } from '@/components/LocationPicker';
 import { Markdown } from '@/components/Markdown';
+import { MemberPicker } from '@/components/members/Avatar';
 import { MediaThumb } from '@/components/MediaThumb';
 import { Button, Chip, Field, Input, SectionTitle, ui } from '@/components/ui';
 import { formatCoord, formatDayShort } from '@/domain/format';
 import { centroid } from '@/domain/geo';
 import { formatOffset, localDay, localTime } from '@/domain/time';
 import type { Entry, GeoPoint, Media } from '@/domain/types';
+import { useMembers } from '@/hooks/useMembers';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { confirm } from '@/lib/confirm';
 import { getRepos } from '@/repos';
@@ -80,13 +82,14 @@ function EntryForm({ tripId, entry, media, day }: { tripId: string; entry: Entry
   const [onlyDay, setOnlyDay] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { members, meId } = useMembers();
+  // New notes are written by "me" unless someone else is chosen.
+  const [author, setAuthor] = useState<string | null | undefined>(entry ? entry.authorId : undefined);
+  const authorId = author === undefined ? meId : author;
 
   const tripCenter = useMemo(() => centroid(media.flatMap((m) => (m.location ? [m.location] : []))), [media]);
   const shownMedia = useMemo(
-    () =>
-      media.filter(
-        (m) => !onlyDay || !date || mediaIds.includes(m.id) || (m.takenAt && localDay(m.takenAt, m.tzOffsetMin) === date),
-      ),
+    () => media.filter((m) => !onlyDay || !date || mediaIds.includes(m.id) || (m.takenAt && localDay(m.takenAt, m.tzOffsetMin) === date)),
     [media, onlyDay, date, mediaIds],
   );
 
@@ -99,7 +102,7 @@ function EntryForm({ tripId, entry, media, day }: { tripId: string; entry: Entry
     setBusy(true);
     try {
       const { entriesRepo } = getRepos();
-      const fields = { body, happenedAt, tzOffsetMin: happenedAt ? off : null, location, mediaIds };
+      const fields = { body, happenedAt, tzOffsetMin: happenedAt ? off : null, location, mediaIds, authorId };
       if (isNew) await entriesRepo.create({ tripId, ...fields });
       else await entriesRepo.update(entryId, fields);
       router.back();
@@ -136,6 +139,12 @@ function EntryForm({ tripId, entry, media, day }: { tripId: string; entry: Entry
           autoFocus={isNew}
         />
       )}
+
+      {members.length ? (
+        <Field label="Written by">
+          <MemberPicker members={members} value={authorId} onChange={setAuthor} allowNone />
+        </Field>
+      ) : null}
 
       <View style={ui.row}>
         <View style={{ flex: 1.4 }}>

@@ -80,12 +80,15 @@ export function Chip({
   onPress,
   color,
   onRemove,
+  floating,
 }: {
   label: string;
   active?: boolean;
   onPress?: () => void;
   color?: string;
   onRemove?: () => void;
+  /** White with a shadow, for chips floating over the map. */
+  floating?: boolean;
 }) {
   return (
     <Pressable
@@ -93,7 +96,12 @@ export function Chip({
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ selected: !!active }}
-      style={[styles.chip, active && { backgroundColor: colors.chipActive }, color && !active ? { borderColor: color } : null]}
+      style={[
+        styles.chip,
+        floating && styles.chipFloating,
+        active && { backgroundColor: colors.chipActive },
+        color && !active ? { borderColor: color } : null,
+      ]}
     >
       {color ? <View style={[styles.dot, { backgroundColor: color }]} /> : null}
       <Text style={[styles.chipText, active && { color: '#fff' }]} numberOfLines={1}>
@@ -197,6 +205,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
     maxWidth: 220,
+  },
+  chipFloating: {
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
   },
   chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
   dot: { width: 8, height: 8, borderRadius: 4 },

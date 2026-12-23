@@ -1,17 +1,20 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatDayLong, formatMoment, plural } from '@/domain/format';
 import { localTime } from '@/domain/time';
+import type { Contribution } from '@/domain/stats';
 import type { TimelineDay } from '@/domain/timeline';
-import type { Entry, ISODate, Media, Person, Trip } from '@/domain/types';
+import type { DayPost, Entry, ISODate, Media, Person, Trip, UUID } from '@/domain/types';
 import { colors, dayColor, radius } from '@/theme';
 
 import { Markdown } from '../Markdown';
+import { Avatar } from '../members/Avatar';
+import { DayBoard } from './DayBoard';
 import { MediaThumb } from '../MediaThumb';
-import { Button, Chip, Empty, Icon, SectionTitle } from '../ui';
+import { Button, Empty, Icon, SectionTitle } from '../ui';
 import { ImportBanner } from './ImportBanner';
 
 type Row =
@@ -19,6 +22,7 @@ type Row =
   | { type: 'day'; key: string; day: TimelineDay }
   | { type: 'entry'; key: string; entry: Entry; color: string }
   | { type: 'media'; key: string; media: Media[] }
+  | { type: 'board'; key: string; day: ISODate }
   | { type: 'empty'; key: string };
 
 export interface TripTimelineHandle {
@@ -32,16 +36,27 @@ interface Props {
   focusedDay: ISODate | null;
   onFocusDay: (day: ISODate | null) => void;
   bottomInset: number;
+  /** Board posts by day. */
+  posts: Map<ISODate, DayPost[]>;
+  /** Show each day's board inside the timeline (narrow screens; wide ones have a side panel). */
+  inlineBoard: boolean;
+  members: Person[];
+  meId: UUID | null;
+  byId: Map<UUID, Person>;
+  contributions: Contribution[];
+  /** A member filter is on (affects the empty text). */
+  filtered: boolean;
+  /** Width the list is laid out in. */
+  width: number;
 }
 
 const GAP = 4;
 const PAD = 12;
 
 export const TripTimeline = forwardRef<TripTimelineHandle, Props>(function TripTimeline(
-  { trip, days, people, focusedDay, onFocusDay, bottomInset },
+  { trip, days, people, focusedDay, onFocusDay, bottomInset, posts, inlineBoard, members, meId, byId, contributions, filtered, width },
   ref,
 ) {
-  const { width } = useWindowDimensions();
   const listWidth = width;
   const cols = Math.max(3, Math.floor((listWidth - PAD * 2) / 130));
   const tile = Math.floor((listWidth - PAD * 2 - GAP * (cols - 1)) / cols);
@@ -52,6 +67,7 @@ export const TripTimeline = forwardRef<TripTimelineHandle, Props>(function TripT
     for (const d of days) {
       const dayKey = d.day ?? 'undated';
       out.push({ type: 'day', key: `day:${dayKey}`, day: d });
+      if (inlineBoard && d.day) out.push({ type: 'board', key: `board:${d.day}`, day: d.day });
       let run: Media[] = [];
       const flush = () => {
         for (let i = 0; i < run.length; i += cols) out.push({ type: 'media', key: `m:${run[i]!.id}`, media: run.slice(i, i + cols) });
@@ -68,7 +84,7 @@ export const TripTimeline = forwardRef<TripTimelineHandle, Props>(function TripT
     }
     if (days.length === 0) out.push({ type: 'empty', key: 'empty' });
     return out;
-  }, [days, cols]);
+  }, [days, cols, inlineBoard]);
 
   useImperativeHandle(ref, () => ({
     scrollToDay(day) {
@@ -91,9 +107,25 @@ export const TripTimeline = forwardRef<TripTimelineHandle, Props>(function TripT
       renderItem={({ item }) => {
         switch (item.type) {
           case 'about':
-            return <About trip={trip} people={people} />;
-          case 'empty':
+            return <About trip={trip} people={people} contributions={contributions} byId={byId} />;
+          case 'board':
             return (
+              <View style={styles.inlineBoard}>
+                <DayBoard
+                  tripId={trip.id}
+                  day={item.day}
+                  posts={posts.get(item.day) ?? []}
+                  members={members}
+                  meId={meId}
+                  byId={byId}
+                  compact
+                />
+              </View>
+            );
+          case 'empty':
+            return filtered ? (
+              <Empty icon="person-outline" title="Nothing from this member" text="Choose “Everyone” to see the whole trip." />
+            ) : (
               <Empty
                 icon="images-outline"
                 title="Nothing here yet"
@@ -134,9 +166,26 @@ export const TripTimeline = forwardRef<TripTimelineHandle, Props>(function TripT
                     {focused ? ' · shown on map' : ''}
                   </Text>
                 </View>
+                {d.day && !inlineBoard && (posts.get(d.day)?.length ?? 0) > 0 ? (
+                  <View style={styles.boardCount}>
+                    <Icon name="chatbubbles-outline" size={14} color={colors.muted} />
+                    <Text style={styles.dayMeta}>{posts.get(d.day)!.length}</Text>
+                  </View>
+                ) : null}
                 {d.day ? (
                   <Pressable onPress={() => newNote(d.day)} hitSlop={8} accessibilityLabel="Add a note to this day" style={styles.addNote}>
                     <Icon name="create-outline" size={18} color={colors.muted} />
+                  </Pressable>
+                ) : null}
+                {d.day ? (
+                  <Pressable
+                    onPress={() => router.push({ pathname: '/trips/[tripId]/days/[day]', params: { tripId: trip.id, day: d.day! } })}
+                    hitSlop={8}
+                    accessibilityLabel={`Open day ${d.index + 1}`}
+                    style={styles.openDay}
+                  >
+                    <Text style={styles.openDayText}>Open day</Text>
+                    <Icon name="chevron-forward" size={14} color={colors.accent} />
                   </Pressable>
                 ) : null}
               </Pressable>
@@ -158,8 +207,21 @@ export const TripTimeline = forwardRef<TripTimelineHandle, Props>(function TripT
   );
 });
 
-function About({ trip, people }: { trip: Trip; people: Person[] }) {
+function About({
+  trip,
+  people,
+  contributions,
+  byId,
+}: {
+  trip: Trip;
+  people: Person[];
+  contributions: Contribution[];
+  byId: Map<UUID, Person>;
+}) {
   const hasFacts = trip.facts.length > 0;
+  const contributors = contributions
+    .filter((c) => byId.has(c.personId))
+    .sort((a, b) => b.photos + b.videos + b.notes + b.places + b.posts - (a.photos + a.videos + a.notes + a.places + a.posts));
   return (
     <View style={styles.about}>
       <ImportBanner tripId={trip.id} />
@@ -179,13 +241,39 @@ function About({ trip, people }: { trip: Trip; people: Person[] }) {
         </View>
       ) : null}
       {people.length ? (
-        <View style={styles.row}>
-          <Icon name="people-outline" size={16} color={colors.muted} />
-          <View style={[styles.row, { flexWrap: 'wrap', flex: 1 }]}>
+        <View style={styles.whoBox}>
+          <Text style={styles.boxTitle}>Who was there</Text>
+          <View style={[styles.row, { flexWrap: 'wrap' }]}>
             {people.map((p) => (
-              <Chip key={p.id} label={p.name} />
+              <View key={p.id} style={styles.person}>
+                <Avatar person={p} size={26} />
+                <Text style={styles.personName}>{p.name}</Text>
+              </View>
             ))}
           </View>
+        </View>
+      ) : null}
+      {contributors.length ? (
+        <View style={styles.whoBox}>
+          <Text style={styles.boxTitle}>Added by</Text>
+          {contributors.map((c) => (
+            <View key={c.personId} style={styles.row}>
+              <Avatar person={byId.get(c.personId)} size={22} />
+              <Text style={styles.contribution}>
+                <Text style={styles.personName}>{byId.get(c.personId)!.name}</Text>
+                {'  '}
+                {[
+                  c.photos ? plural(c.photos, 'photo') : null,
+                  c.videos ? plural(c.videos, 'video') : null,
+                  c.places ? plural(c.places, 'place') : null,
+                  c.notes ? plural(c.notes, 'note') : null,
+                  c.posts ? plural(c.posts, 'board post') : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            </View>
+          ))}
         </View>
       ) : null}
       {!trip.description && !hasFacts && !people.length ? (
@@ -248,6 +336,22 @@ const styles = StyleSheet.create({
   dayTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
   dayMeta: { fontSize: 12, color: colors.muted },
   addNote: { padding: 6 },
+  openDay: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 8, paddingVertical: 4 },
+  openDayText: { color: colors.accent, fontWeight: '700', fontSize: 13 },
+  boardCount: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  inlineBoard: { paddingLeft: 38, paddingBottom: 8 },
+  whoBox: {
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    padding: 10,
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  boxTitle: { fontSize: 12, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 6, marginRight: 6 },
+  personName: { fontWeight: '700', color: colors.text },
+  contribution: { fontSize: 13, color: colors.muted, flex: 1 },
   mediaRow: { flexDirection: 'row', marginBottom: GAP },
   entry: { backgroundColor: colors.card, borderRadius: radius.md, padding: 12, gap: 6, marginBottom: 8, borderLeftWidth: 4 },
   entryMeta: { flexDirection: 'row', alignItems: 'center', gap: 4 },

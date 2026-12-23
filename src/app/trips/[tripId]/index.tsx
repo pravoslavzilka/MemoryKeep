@@ -8,14 +8,21 @@ import { BottomSheet, type SheetSnap } from '@/components/BottomSheet';
 import { clampPadding, Map, type MapLabel, type MapLine, type MapPoint } from '@/components/Map';
 import { Markdown } from '@/components/Markdown';
 import { TripTimeline, type TripTimelineHandle } from '@/components/trips/TripTimeline';
+import { MemberChip } from '@/components/members/Avatar';
+import { DayBoard } from '@/components/trips/DayBoard';
 import { Chip, Empty, Icon, IconButton } from '@/components/ui';
-import { formatDateRange, formatDayShort, formatMoment, plural } from '@/domain/format';
-import { boundsOf, buildDayTracks, buildTimeline } from '@/domain/timeline';
-import type { Entry, Media } from '@/domain/types';
+import { formatDateRange, formatDayLong, formatDayShort, formatMoment, plural } from '@/domain/format';
+import { boundsOf, buildDayTracks, buildTimeline, filterTimeline } from '@/domain/timeline';
+import type { DayPost, Entry, ISODate, Media, Person, UUID } from '@/domain/types';
 import { useMediaUrl } from '@/hooks/useMediaUrl';
+import { useMembers } from '@/hooks/useMembers';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { useUi } from '@/state/uiStore';
 import { colors, dayColor, radius } from '@/theme';
+
+/** Side board panel from this width. */
+const WIDE = 1000;
+const BOARD_WIDTH = 360;
 
 export default function TripScreen() {
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
@@ -25,24 +32,47 @@ export default function TripScreen() {
   const [selected, setSelected] = useState<string | null>(null);
   const timeline = useRef<TripTimelineHandle>(null);
   const { focusedDay, setFocusedDay } = useUi();
+  const [byPerson, setByPerson] = useState<UUID | null>(null);
+  const { members, meId, byId } = useMembers();
+  const wide = width >= WIDE;
 
   useEffect(() => setFocusedDay(null), [tripId, setFocusedDay]);
 
   const { data, loading } = useRepoQuery(
-    async ({ tripsRepo, mediaRepo, entriesRepo, peopleRepo }) => {
-      const [trip, media, entries, people] = await Promise.all([
+    async ({ tripsRepo, mediaRepo, entriesRepo, peopleRepo, boardRepo, statsRepo }) => {
+      const [trip, media, entries, people, posts, contributions] = await Promise.all([
         tripsRepo.get(tripId),
         mediaRepo.listByTrip(tripId),
         entriesRepo.listByTrip(tripId),
         peopleRepo.listForTrip(tripId),
+        boardRepo.listByTrip(tripId),
+        statsRepo.contributions(tripId),
       ]);
-      return { trip, media, entries, people };
+      return { trip, media, entries, people, posts, contributions };
     },
     [tripId],
     { tripId },
   );
 
-  const days = useMemo(() => (data ? buildTimeline(data.media, data.entries) : []), [data]);
+  const allDays = useMemo(() => (data ? buildTimeline(data.media, data.entries) : []), [data]);
+  // "Photos by" filter: one member's photos and notes, keeping the trip's day numbers.
+  const days = useMemo(
+    () =>
+      byPerson
+        ? filterTimeline(allDays, (i) => (i.kind === 'media' ? i.media.addedById === byPerson : i.entry.authorId === byPerson))
+        : allDays,
+    [allDays, byPerson],
+  );
+  const postsByDay = useMemo(() => {
+    const m = new globalThis.Map<ISODate, DayPost[]>();
+    for (const p of data?.posts ?? []) m.set(p.day, [...(m.get(p.day) ?? []), p]);
+    return m;
+  }, [data]);
+  // Members to filter by: those on the trip plus anyone who added something.
+  const filterMembers = useMemo(() => {
+    const ids = new Set<UUID>([...(data?.people ?? []).map((p) => p.id), ...(data?.contributions ?? []).map((c) => c.personId)]);
+    return members.filter((p) => ids.has(p.id));
+  }, [data, members]);
   const tracks = useMemo(() => buildDayTracks(days), [days]);
   const dayOf = useMemo(() => {
     const m = new globalThis.Map<string, { index: number; day: string | null }>();
@@ -86,8 +116,12 @@ export default function TripScreen() {
     ? {
         bounds,
         maxZoom: 15,
-        key: `${focusedDay ?? 'all'}:${focusPoints.length > 0}:${snap}`,
-        padding: clampPadding({ top: insets.top + 70, left: 40, right: 40, bottom: Math.max(60, height - sheetTop + 30) }, width, height),
+        key: `${focusedDay ?? 'all'}:${byPerson ?? 'everyone'}:${focusPoints.length > 0}:${snap}:${wide}`,
+        padding: clampPadding(
+          { top: insets.top + 70, left: 40, right: wide ? BOARD_WIDTH + 40 : 40, bottom: Math.max(60, height - sheetTop + 30) },
+          width,
+          height,
+        ),
       }
     : undefined;
 
@@ -112,7 +146,8 @@ export default function TripScreen() {
   const { trip } = data;
   const selectedMedia = selected ? data.media.find((m) => m.id === selected) : undefined;
   const selectedEntry = selected ? data.entries.find((e) => e.id === selected) : undefined;
-  const datedDays = days.filter((d) => d.day !== null);
+  const datedDays = allDays.filter((d) => d.day !== null);
+  const shownCount = days.reduce((n, d) => n + d.media.length, 0);
 
   return (
     <View style={styles.root}>
@@ -172,16 +207,18 @@ export default function TripScreen() {
         snap={snap}
         onSnapChange={setSnap}
         peekHeight={190}
+        right={wide ? BOARD_WIDTH + 12 : 0}
         header={
           <View style={styles.sheetHeader}>
             <Text style={styles.title} numberOfLines={1}>
+              {trip.icon ? `${trip.icon} ` : ''}
               {trip.title}
             </Text>
             <Text style={styles.subtitle}>
               {[
                 formatDateRange(trip.startDate, trip.endDate),
                 datedDays.length ? `${datedDays.length} days` : null,
-                `${data.media.length} photos & videos`,
+                byPerson ? `${shownCount} of ${data.media.length} photos & videos` : `${data.media.length} photos & videos`,
                 data.entries.length ? plural(data.entries.length, 'note') : null,
               ]
                 .filter(Boolean)
@@ -201,6 +238,20 @@ export default function TripScreen() {
                 ))}
               </ScrollView>
             ) : null}
+            {filterMembers.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayChips}>
+                <Text style={styles.filterLabel}>Photos by</Text>
+                <Chip label="Everyone" active={byPerson === null} onPress={() => setByPerson(null)} />
+                {filterMembers.map((p) => (
+                  <MemberChip
+                    key={p.id}
+                    person={p}
+                    active={byPerson === p.id}
+                    onPress={() => setByPerson(byPerson === p.id ? null : p.id)}
+                  />
+                ))}
+              </ScrollView>
+            ) : null}
           </View>
         }
       >
@@ -212,8 +263,87 @@ export default function TripScreen() {
           focusedDay={focusedDay}
           onFocusDay={focus}
           bottomInset={insets.bottom}
+          posts={postsByDay}
+          inlineBoard={!wide}
+          members={members}
+          meId={meId}
+          byId={byId}
+          contributions={data.contributions}
+          filtered={byPerson !== null}
+          width={wide ? width - BOARD_WIDTH - 12 : width}
         />
       </BottomSheet>
+
+      {wide && datedDays.length > 0 ? (
+        <BoardPanel
+          tripId={tripId}
+          days={datedDays.map((d) => ({ day: d.day!, index: d.index }))}
+          focusedDay={focusedDay}
+          postsByDay={postsByDay}
+          members={members}
+          meId={meId}
+          byId={byId}
+          top={insets.top + 60}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** Wide screens: the day board as a column on the right. Follows the focused day. */
+function BoardPanel({
+  tripId,
+  days,
+  focusedDay,
+  postsByDay,
+  members,
+  meId,
+  byId,
+  top,
+}: {
+  tripId: UUID;
+  days: { day: ISODate; index: number }[];
+  focusedDay: ISODate | null;
+  postsByDay: Map<ISODate, DayPost[]>;
+  members: Person[];
+  meId: UUID | null;
+  byId: Map<UUID, Person>;
+  top: number;
+}) {
+  const [chosen, setChosen] = useState<ISODate | null>(null);
+  // The panel shows the day focused on the map, else the one picked here, else the first.
+  const day = focusedDay ?? (chosen && days.some((d) => d.day === chosen) ? chosen : days[0]!.day);
+  const index = days.find((d) => d.day === day)?.index ?? 0;
+  const total = [...postsByDay.values()].reduce((n, p) => n + p.length, 0);
+  return (
+    <View style={[styles.board, { top }]}>
+      <View style={styles.boardHead}>
+        <Icon name="chatbubbles-outline" size={18} color={colors.text} />
+        <Text style={styles.boardTitle}>Day board</Text>
+        <Text style={styles.boardCount}>{plural(total, 'post')}</Text>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.boardDays}>
+        {days.map((d) => (
+          <Chip
+            key={d.day}
+            label={`Day ${d.index + 1}${postsByDay.get(d.day)?.length ? ` · ${postsByDay.get(d.day)!.length}` : ''}`}
+            color={dayColor(d.index)}
+            active={d.day === day}
+            onPress={() => setChosen(d.day)}
+          />
+        ))}
+      </ScrollView>
+      <Pressable onPress={() => router.push({ pathname: '/trips/[tripId]/days/[day]', params: { tripId, day } })}>
+        <Text style={[styles.boardDay, { color: dayColor(index) }]}>
+          Day {index + 1} · {formatDayLong(day)} ›
+        </Text>
+      </Pressable>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+        {(postsByDay.get(day) ?? []).length === 0 ? (
+          <Text style={styles.boardEmpty}>Nothing written for this day yet. Leave a memory, a joke, a tip…</Text>
+        ) : null}
+        <DayBoard key={day} tripId={tripId} day={day} posts={postsByDay.get(day) ?? []} members={members} meId={meId} byId={byId} />
+      </ScrollView>
     </View>
   );
 }
@@ -274,7 +404,29 @@ const styles = StyleSheet.create({
   sheetHeader: { paddingHorizontal: 16, paddingBottom: 10, gap: 4 },
   title: { fontSize: 22, fontWeight: '800', color: colors.text },
   subtitle: { fontSize: 13, color: colors.muted },
-  dayChips: { gap: 6, paddingTop: 6 },
+  dayChips: { gap: 6, paddingTop: 6, alignItems: 'center' },
+  filterLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginRight: 2 },
+  board: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    width: BOARD_WIDTH,
+    backgroundColor: colors.bg,
+    borderRadius: 16,
+    padding: 12,
+    gap: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 12,
+  },
+  boardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  boardTitle: { fontSize: 17, fontWeight: '800', color: colors.text, flex: 1 },
+  boardCount: { fontSize: 12, color: colors.muted },
+  boardDays: { gap: 6 },
+  boardDay: { fontWeight: '700', fontSize: 14 },
+  boardEmpty: { color: colors.muted, fontSize: 13, marginBottom: 8 },
   popup: { position: 'absolute', left: 12, right: 12, maxWidth: 520, alignSelf: 'center' },
   popupCard: {
     flexDirection: 'row',

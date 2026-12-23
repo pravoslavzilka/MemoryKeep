@@ -10,7 +10,7 @@ export function pointsToGeoJSON(points: MapPoint[]): FC {
     features: points.map((p) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
-      properties: { id: p.id, kind: p.kind, color: p.color, title: p.title ?? '', dim: p.dim ? 1 : 0 },
+      properties: { id: p.id, kind: p.kind, color: p.color, title: p.title ?? '', icon: p.icon ?? '', dim: p.dim ? 1 : 0 },
     })),
   };
 }

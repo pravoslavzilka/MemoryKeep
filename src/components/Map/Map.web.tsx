@@ -9,7 +9,17 @@ import { StyleSheet, View } from 'react-native';
 import { MAP_STYLE_URL } from '@/config';
 
 import { labelsToGeoJSON, linesToGeoJSON, pinToGeoJSON, pointsToGeoJSON } from './geojson';
-import { CLUSTER_LAYER, PRESSABLE_POINT_LAYERS, SOURCE, clusterLayers, labelLayers, lineLayers, pinLayers, pointLayers } from './layers';
+import {
+  CLUSTER_LAYER,
+  EMOJI_IMAGE_PREFIX,
+  PRESSABLE_POINT_LAYERS,
+  SOURCE,
+  clusterLayers,
+  labelLayers,
+  lineLayers,
+  pinLayers,
+  pointLayers,
+} from './layers';
 import type { MapProps } from './types';
 
 const WORLD: [number, number, number, number] = [-170, -60, 170, 75];
@@ -45,6 +55,13 @@ export default function Map(props: MapProps) {
       if (corner) corner.style.top = '56px';
     }
 
+    // Trip emoji are drawn into map images the first time a pin needs them (map fonts have no emoji).
+    map.setMissingStyleImageResolver((id) => {
+      if (!id.startsWith(EMOJI_IMAGE_PREFIX) || map.hasImage(id)) return;
+      const image = renderEmoji(id.slice(EMOJI_IMAGE_PREFIX.length));
+      if (image) map.addImage(id, image, { pixelRatio: 2 });
+    });
+
     map.on('load', () => {
       const p = latest.current;
       map.addSource(SOURCE.lines, { type: 'geojson', data: linesToGeoJSON(p.lines ?? []) });
@@ -64,6 +81,10 @@ export default function Map(props: MapProps) {
       map.addSource(SOURCE.pin, { type: 'geojson', data: pinToGeoJSON(p.pin) });
       for (const l of pinLayers) map.addLayer({ ...l, source: SOURCE.pin } as LayerSpecification);
       loaded.current = true;
+      // Small maps: keep the attribution collapsed to its (i) button instead of covering the map.
+      if ((container.current?.clientWidth ?? 0) < 400) {
+        container.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+      }
     });
 
     const pressable = [CLUSTER_LAYER, ...PRESSABLE_POINT_LAYERS];
@@ -132,6 +153,8 @@ export default function Map(props: MapProps) {
     if (!map || !vp || vp.key === fittedKey.current) return;
     fittedKey.current = vp.key;
     if (map.getContainer().clientWidth === 0) return; // hidden: the ResizeObserver fits when shown
+    // The container may have just changed size (e.g. a mini map being enlarged): measure first.
+    map.resize();
     map.fitBounds(vp.bounds, { padding: vp.padding ?? 40, maxZoom: vp.maxZoom ?? 15, duration: 700 });
   }, [vpKey]);
 
@@ -140,6 +163,20 @@ export default function Map(props: MapProps) {
       <div ref={container} style={{ position: 'absolute', inset: 0 }} />
     </View>
   );
+}
+
+function renderEmoji(emoji: string): ImageData | null {
+  const size = 44; // 22 px at pixelRatio 2
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.font = `${size * 0.72}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, size / 2, size / 2 + size * 0.05);
+  return ctx.getImageData(0, 0, size, size);
 }
 
 const styles = StyleSheet.create({ root: { flex: 1, overflow: 'hidden' } });

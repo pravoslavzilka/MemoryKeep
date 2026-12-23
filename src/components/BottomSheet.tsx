@@ -16,13 +16,15 @@ interface Props {
   onSnapChange: (snap: SheetSnap) => void;
   /** Visible height in 'peek' position (px). */
   peekHeight?: number;
+  /** Space kept free on the right (e.g. for a side panel). */
+  right?: number;
 }
 
 /**
  * A pull-up panel over the map. Its top edge moves (rather than translating the
  * whole panel), so the list inside always fits the visible part and can be scrolled to the end.
  */
-export function BottomSheet({ header, children, snap, onSnapChange, peekHeight = 150 }: Props) {
+export function BottomSheet({ header, children, snap, onSnapChange, peekHeight = 150, right = 0 }: Props) {
   const { height } = useWindowDimensions();
   const tops: Record<SheetSnap, number> = {
     full: Math.round(height * 0.08),
@@ -65,7 +67,7 @@ export function BottomSheet({ header, children, snap, onSnapChange, peekHeight =
   const cycle = () => onSnapChange(snap === 'peek' ? 'half' : snap === 'half' ? 'full' : 'peek');
 
   return (
-    <Animated.View style={[styles.sheet, style]}>
+    <Animated.View style={[styles.sheet, { right }, style]}>
       <GestureDetector gesture={pan}>
         <View>
           <Pressable onPress={cycle} accessibilityRole="button" accessibilityLabel="Resize panel" style={styles.handleArea}>

@@ -34,6 +34,7 @@ function EditTripForm({ trip, people, everyone }: { trip: Trip; people: Person[]
     startDate: trip.startDate ?? '',
     endDate: trip.endDate ?? '',
     description: trip.description,
+    icon: trip.icon,
   });
   const [facts, setFacts] = useState<TripFact[]>(trip.facts);
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +57,7 @@ function EditTripForm({ trip, people, everyone }: { trip: Trip; people: Person[]
         description: form.description,
         startDate: form.startDate.trim() || null,
         endDate: form.endDate.trim() || null,
+        icon: form.icon,
         facts,
       });
       router.back();

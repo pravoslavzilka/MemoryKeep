@@ -5,12 +5,14 @@ import { FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View, useWi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LocationPicker } from '@/components/LocationPicker';
+import { MemberChip, MemberPicker } from '@/components/members/Avatar';
 import { Button, Icon, IconButton } from '@/components/ui';
 import { VideoPlayer } from '@/components/VideoPlayer';
 import { ZoomableImage } from '@/components/ZoomableImage';
 import { formatCoord, formatMoment } from '@/domain/format';
 import { centroid } from '@/domain/geo';
-import type { Media } from '@/domain/types';
+import type { Media, Person } from '@/domain/types';
+import { useMembers } from '@/hooks/useMembers';
 import { useMediaUrl } from '@/hooks/useMediaUrl';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { confirm } from '@/lib/confirm';
@@ -24,6 +26,7 @@ export default function Viewer() {
   const [current, setCurrent] = useState<string>(mediaId);
   const [zoomed, setZoomed] = useState(false);
   const [showInfo, setShowInfo] = useState(true);
+  const { members, meId, byId } = useMembers();
 
   const { data } = useRepoQuery(
     async ({ mediaRepo, tripsRepo }) => ({ media: await mediaRepo.listByTrip(tripId), trip: await tripsRepo.get(tripId) }),
@@ -136,7 +139,16 @@ export default function Viewer() {
       ) : null}
 
       {showInfo ? (
-        <Info key={item.id} media={item} isCover={data.trip?.coverMediaId === item.id} around={tripCenter} bottomInset={insets.bottom} />
+        <Info
+          key={item.id}
+          media={item}
+          isCover={data.trip?.coverMediaId === item.id}
+          around={tripCenter}
+          bottomInset={insets.bottom}
+          members={members}
+          meId={meId}
+          byId={byId}
+        />
       ) : null}
     </View>
   );
@@ -164,8 +176,8 @@ function Page({
     return (
       <View style={[styles.center, { width, height, gap: 8, padding: 32 }]}>
         <Icon name="eye-off-outline" size={40} color="#aaa" />
-        <Text style={styles.white}>This HEIC photo can’t be shown in this browser.</Text>
-        <Text style={styles.dim}>It is stored safely and shows on iPhone, Android and in Safari.</Text>
+        <Text style={styles.white}>This HEIC photo could not be converted for display.</Text>
+        <Text style={styles.dim}>The original is stored safely and shows on iPhone, Android and in Safari.</Text>
       </View>
     );
   }
@@ -206,15 +218,24 @@ function Info({
   isCover,
   around,
   bottomInset,
+  members,
+  meId,
+  byId,
 }: {
   media: Media;
   isCover: boolean;
   around: { lat: number; lon: number } | null;
   bottomInset: number;
+  members: Person[];
+  meId: string | null;
+  byId: Map<string, Person>;
 }) {
   const { mediaRepo, tripsRepo } = getRepos();
   const [caption, setCaption] = useState(media.caption);
   const [picking, setPicking] = useState(false);
+  const [choosingBy, setChoosingBy] = useState(false);
+  const by = media.addedById ? (byId.get(media.addedById) ?? null) : null;
+  const placeBy = media.locationSetById ? byId.get(media.locationSetById) : undefined;
 
   const saveCaption = () => {
     if (caption !== media.caption) void mediaRepo.setCaption(media.id, caption);
@@ -236,9 +257,31 @@ function Info({
       </View>
       <Pressable style={styles.infoRow} onPress={() => setPicking(true)} accessibilityRole="button">
         <Icon name="location-outline" size={16} color="#ddd" />
-        <Text style={styles.infoText}>{media.location ? formatCoord(media.location.lat, media.location.lon) : 'No location'}</Text>
+        <Text style={styles.infoText}>
+          {media.location ? formatCoord(media.location.lat, media.location.lon) : 'No location'}
+          {placeBy ? `  · set by ${placeBy.name}` : ''}
+        </Text>
         <Text style={styles.link}>{media.location ? 'Change' : 'Set location'}</Text>
       </Pressable>
+      <View style={styles.infoRow}>
+        <Icon name="camera-outline" size={16} color="#ddd" />
+        <Text style={styles.infoText}>Photo by</Text>
+        {choosingBy ? (
+          <View style={{ flex: 1 }}>
+            <MemberPicker
+              members={members}
+              value={media.addedById}
+              allowNone
+              onChange={(id) => {
+                setChoosingBy(false);
+                void mediaRepo.setAddedBy(media.id, id);
+              }}
+            />
+          </View>
+        ) : (
+          <MemberChip person={by} onPress={members.length ? () => setChoosingBy(true) : undefined} />
+        )}
+      </View>
       <TextInput
         value={caption}
         onChangeText={setCaption}
@@ -283,7 +326,7 @@ function Info({
         onCancel={() => setPicking(false)}
         onPick={(p) => {
           setPicking(false);
-          void mediaRepo.setLocation(media.id, p);
+          void mediaRepo.setLocation(media.id, p, meId);
         }}
       />
     </View>

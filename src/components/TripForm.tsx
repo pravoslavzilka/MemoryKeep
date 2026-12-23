@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { IconPicker } from './IconPicker';
 import { Field, Input } from './ui';
 
 export interface TripFormValue {
@@ -8,6 +9,7 @@ export interface TripFormValue {
   startDate: string;
   endDate: string;
   description: string;
+  icon: string | null;
 }
 
 /** Title, dates and description; shared by "new trip" and "edit trip". */
@@ -43,6 +45,9 @@ export function TripFormFields({
           </Field>
         </View>
       </View>
+      <Field label="Icon" hint="Shown on the map pin and next to the title. Tap again to remove.">
+        <IconPicker value={value.icon} onChange={(icon) => set({ icon })} />
+      </Field>
       <Field label="Description" hint="Markdown: **bold**, *italic*, # heading, - list">
         <Input
           value={value.description}
@@ -57,5 +62,5 @@ export function TripFormFields({
 }
 
 export function useTripForm(initial: Partial<TripFormValue> = {}) {
-  return useState<TripFormValue>({ title: '', startDate: '', endDate: '', description: '', ...initial });
+  return useState<TripFormValue>({ title: '', startDate: '', endDate: '', description: '', icon: null, ...initial });
 }
