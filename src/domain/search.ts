@@ -2,7 +2,7 @@ import type { ISODate, UUID } from './types';
 
 export type Bounds = [west: number, south: number, east: number, north: number];
 
-export type SearchDocKind = 'title' | 'description' | 'fact' | 'note' | 'caption' | 'post' | 'member';
+export type SearchDocKind = 'title' | 'place' | 'description' | 'fact' | 'note' | 'caption' | 'song' | 'member';
 
 /** One searchable piece of text belonging to a trip. */
 export interface SearchDoc {
@@ -26,7 +26,7 @@ export interface TripMatch {
   hits: SearchHit[];
 }
 
-const WEIGHT: Record<SearchDocKind, number> = { title: 6, member: 4, fact: 3, description: 3, note: 2, post: 2, caption: 2 };
+const WEIGHT: Record<SearchDocKind, number> = { title: 6, place: 5, member: 4, fact: 3, description: 3, note: 2, song: 2, caption: 2 };
 
 /** Lower-case and strip accents ("Štrbské Pleso" → "strbske pleso"), keeping a map back to the original. */
 export function normalizeWithMap(text: string): { norm: string; map: number[] } {
@@ -70,7 +70,7 @@ function snippet(text: string, at: number, length: number): string {
 
 /**
  * Full-text search over trips: every word of the query must appear somewhere in the trip
- * (title, description, facts, notes, captions, board posts or member names); words match
+ * (title, description, facts, notes, captions, songs or member names); words match
  * anywhere inside a word, without regard to case or accents.
  */
 export function searchTrips(docs: SearchDoc[], query: string, maxHits = 3): TripMatch[] {

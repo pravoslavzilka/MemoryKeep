@@ -1,6 +1,6 @@
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 
-import { dayPosts, entries, media, people, tripPeople, trips } from '../db/schema';
+import { entries, media, people, songs, tripPeople, trips } from '../db/schema';
 import type { Bounds, SearchDoc } from '../domain/search';
 import type { UUID } from '../domain/types';
 import type { RepoContext } from './context';
@@ -20,6 +20,7 @@ export function createSearchRepo(ctx: RepoContext) {
       const docs: SearchDoc[] = [];
       for (const t of await db.select().from(trips).where(liveTrip)) {
         docs.push({ tripId: t.id, kind: 'title', text: t.title });
+        if (t.place) docs.push({ tripId: t.id, kind: 'place', text: t.place });
         if (t.description) docs.push({ tripId: t.id, kind: 'description', text: t.description });
         for (const f of t.facts) docs.push({ tripId: t.id, kind: 'fact', text: `${f.label}: ${f.value}` });
       }
@@ -35,12 +36,19 @@ export function createSearchRepo(ctx: RepoContext) {
         .innerJoin(trips, eq(trips.id, media.tripId))
         .where(and(isNull(media.deletedAt), liveTrip, ne(media.caption, '')));
       for (const m of ms) docs.push({ tripId: m.tripId, kind: 'caption', text: m.caption, refId: m.id });
-      const ps = await db
-        .select({ tripId: dayPosts.tripId, id: dayPosts.id, body: dayPosts.body, day: dayPosts.day })
-        .from(dayPosts)
-        .innerJoin(trips, eq(trips.id, dayPosts.tripId))
-        .where(and(isNull(dayPosts.deletedAt), liveTrip));
-      for (const p of ps) docs.push({ tripId: p.tripId, kind: 'post', text: p.body, refId: p.id, day: p.day });
+      const ss = await db
+        .select({ tripId: songs.tripId, id: songs.id, title: songs.title, artist: songs.artist, day: songs.day })
+        .from(songs)
+        .innerJoin(trips, eq(trips.id, songs.tripId))
+        .where(and(isNull(songs.deletedAt), liveTrip));
+      for (const s of ss)
+        docs.push({
+          tripId: s.tripId,
+          kind: 'song',
+          text: s.artist ? `${s.title} — ${s.artist}` : s.title,
+          refId: s.id,
+          day: s.day ?? undefined,
+        });
       const names = await db
         .select({ tripId: tripPeople.tripId, name: people.name })
         .from(tripPeople)

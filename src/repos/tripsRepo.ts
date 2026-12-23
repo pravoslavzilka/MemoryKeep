@@ -12,9 +12,12 @@ export interface NewTrip {
   startDate?: ISODate | null;
   endDate?: ISODate | null;
   icon?: string | null;
+  place?: string | null;
 }
 
-export type TripPatch = Partial<Pick<Trip, 'title' | 'description' | 'startDate' | 'endDate' | 'coverMediaId' | 'facts' | 'icon'>>;
+export type TripPatch = Partial<
+  Pick<Trip, 'title' | 'description' | 'startDate' | 'endDate' | 'coverMediaId' | 'facts' | 'icon' | 'place'>
+>;
 
 export interface TripSummary {
   trip: Trip;
@@ -22,6 +25,8 @@ export interface TripSummary {
   videoCount: number;
   /** trip.coverMediaId, or the earliest ready photo when no cover was chosen. */
   coverMediaId: UUID | null;
+  /** A few more photos for previews (spread over the trip, cover excluded). */
+  previewMediaIds: UUID[];
   /** Centre of all geotagged media, for the all-trips map. */
   center: GeoPoint | null;
   firstTakenAt: ISOInstant | null;
@@ -42,8 +47,23 @@ const toTrip = (r: TripRow): Trip => ({
   endDate: r.endDate,
   coverMediaId: r.coverMediaId,
   icon: r.icon,
+  place: r.place,
   facts: r.facts,
 });
+
+const MAX_PLACE = 120;
+function cleanPlace(place: string | null | undefined): string | null {
+  const p = (place ?? '').trim();
+  if (!p) return null;
+  if (p.length > MAX_PLACE) throw new ValidationError(`Trip location can have at most ${MAX_PLACE} characters`);
+  return p;
+}
+
+/** Up to `n` items spread evenly over the list (first and last included). */
+function spread<T>(list: T[], n: number): T[] {
+  if (list.length <= n) return list;
+  return Array.from({ length: n }, (_, i) => list[Math.round((i * (list.length - 1)) / (n - 1))]!);
+}
 
 function cleanTitle(title: string): string {
   const t = title.trim();
@@ -58,6 +78,8 @@ function cleanFacts(facts: TripFact[]): TripFact[] {
 function checkRange(start: ISODate | null, end: ISODate | null) {
   if (start && end && start > end) throw new ValidationError('Trip end date is before its start date');
 }
+
+const PREVIEWS = 6;
 
 export function createTripsRepo(ctx: RepoContext) {
   const { db } = ctx;
@@ -124,8 +146,8 @@ export function createTripsRepo(ctx: RepoContext) {
       for (const l of links) peopleBy.set(l.tripId, [...(peopleBy.get(l.tripId) ?? []), l.personId]);
 
       const statsBy = new Map(stats.map((s) => [s.tripId, s]));
-      const coverBy = new Map<UUID, UUID>();
-      for (const p of firstPhotos) if (!coverBy.has(p.tripId)) coverBy.set(p.tripId, p.id);
+      const photosBy = new Map<UUID, UUID[]>();
+      for (const p of firstPhotos) photosBy.set(p.tripId, [...(photosBy.get(p.tripId) ?? []), p.id]);
       const pointsBy = new Map<UUID, GeoPoint[]>();
       for (const p of points) {
         const arr = pointsBy.get(p.tripId) ?? [];
@@ -135,11 +157,17 @@ export function createTripsRepo(ctx: RepoContext) {
 
       return all.map((trip) => {
         const s = statsBy.get(trip.id);
+        const photos = photosBy.get(trip.id) ?? [];
+        const cover = trip.coverMediaId ?? photos[0] ?? null;
         return {
           trip,
           photoCount: Number(s?.photoCount ?? 0),
           videoCount: Number(s?.videoCount ?? 0),
-          coverMediaId: trip.coverMediaId ?? coverBy.get(trip.id) ?? null,
+          coverMediaId: cover,
+          previewMediaIds: spread(
+            photos.filter((id) => id !== cover),
+            PREVIEWS,
+          ),
           center: centroid(pointsBy.get(trip.id) ?? []),
           firstTakenAt: s?.first ?? null,
           lastTakenAt: s?.last ?? null,
@@ -164,6 +192,7 @@ export function createTripsRepo(ctx: RepoContext) {
         endDate,
         coverMediaId: null,
         icon: normIcon(input.icon),
+        place: cleanPlace(input.place),
         facts: [],
       };
       // E2E: a new trip will get its own symmetric key here.
@@ -182,6 +211,7 @@ export function createTripsRepo(ctx: RepoContext) {
         endDate: patch.endDate !== undefined ? normDate(patch.endDate) : current.endDate,
         facts: patch.facts !== undefined ? cleanFacts(patch.facts) : current.facts,
         icon: patch.icon !== undefined ? normIcon(patch.icon) : current.icon,
+        place: patch.place !== undefined ? cleanPlace(patch.place) : current.place,
         updatedAt: ctx.clock(),
       };
       checkRange(next.startDate, next.endDate);
@@ -202,6 +232,7 @@ export function createTripsRepo(ctx: RepoContext) {
           endDate: next.endDate,
           coverMediaId: next.coverMediaId,
           icon: next.icon,
+          place: next.place,
           facts: next.facts,
           updatedAt: next.updatedAt,
         })

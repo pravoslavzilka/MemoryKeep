@@ -22,3 +22,8 @@ export const HOME_NAME = 'Slovakia';
  * trip data never leaves the device.
  */
 export const GEOCODER_URL = 'https://photon.komoot.io/api/';
+/**
+ * Place name for a point. Used only when the user taps "Suggest from photos" on a trip:
+ * then the trip's centre (rounded to ~1 km) is sent, nothing else.
+ */
+export const REVERSE_GEOCODER_URL = 'https://photon.komoot.io/reverse';

@@ -34,9 +34,9 @@ describe('stats', () => {
         item('b', '2024-05-04T10:00:00Z', 38.7, -9.1),
       ],
       contributions: [
-        { tripId: 'a', personId: 'anna', photos: 2, videos: 0, notes: 1, places: 1, posts: 2 },
-        { tripId: 'a', personId: 'bob', photos: 0, videos: 1, notes: 0, places: 0, posts: 0 },
-        { tripId: 'b', personId: 'bob', photos: 2, videos: 0, notes: 0, places: 0, posts: 0 },
+        { tripId: 'a', personId: 'anna', photos: 2, videos: 0, notes: 1, places: 1, songs: 2 },
+        { tripId: 'a', personId: 'bob', photos: 0, videos: 1, notes: 0, places: 0, songs: 0 },
+        { tripId: 'b', personId: 'bob', photos: 2, videos: 0, notes: 0, places: 0, songs: 0 },
       ],
       tripMembers: [
         { tripId: 'a', personId: 'anna' },
@@ -45,9 +45,9 @@ describe('stats', () => {
       ],
       home: { lat: 48.7, lon: 19.7 },
     });
-    expect(o).toMatchObject({ trips: 2, days: 3 + 2, photos: 4, videos: 1, notes: 1, posts: 2 });
+    expect(o).toMatchObject({ trips: 2, days: 3 + 2, photos: 4, videos: 1, notes: 1, songs: 2 });
     expect(o.members.map((m) => [m.personId, m.score])).toEqual([
-      ['anna', 2 + 3 + 2 + 4],
+      ['anna', 2 + 3 + 2 + 2],
       ['bob', 3],
     ]);
     expect(o.mostTravelled?.personId).toBe('bob');

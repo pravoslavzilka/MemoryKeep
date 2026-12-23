@@ -8,7 +8,7 @@ const docs: SearchDoc[] = [
   { tripId: 'a', kind: 'member', text: 'Anna' },
   { tripId: 'b', kind: 'title', text: 'Dolomites Hut-to-Hut' },
   { tripId: 'b', kind: 'description', text: 'Three days on the Alta Via from Cortina' },
-  { tripId: 'b', kind: 'post', text: 'Anna: best strudel ever at the rifugio', refId: 'p1', day: '2025-07-15' },
+  { tripId: 'b', kind: 'note', text: 'Anna: best strudel ever at the rifugio', refId: 'p1', day: '2025-07-15' },
 ];
 
 describe('search', () => {
@@ -33,7 +33,7 @@ describe('search', () => {
   it('ranks title matches above note matches', () => {
     const r = searchTrips(docs, 'anna');
     expect(r.map((x) => x.tripId)).toEqual(['a', 'b']);
-    expect(r[1]?.hits[0]).toMatchObject({ kind: 'post', day: '2025-07-15' });
+    expect(r[1]?.hits[0]).toMatchObject({ kind: 'note', day: '2025-07-15' });
   });
 
   it('ignores empty queries', () => {

@@ -1,6 +1,6 @@
 import type { UUID } from '../domain/types';
 
-export type ChangeTopic = 'trips' | 'media' | 'entries' | 'people' | 'board' | 'settings';
+export type ChangeTopic = 'trips' | 'media' | 'entries' | 'people' | 'board' | 'settings' | 'songs' | 'days';
 export interface Change {
   topic: ChangeTopic;
   tripId?: UUID;

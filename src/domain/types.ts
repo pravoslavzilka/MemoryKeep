@@ -31,6 +31,8 @@ export interface Trip extends BaseRecord {
   coverMediaId: UUID | null;
   /** One emoji, or null. */
   icon: string | null;
+  /** Where the trip was, as text ("Dolomites, Italy"), or null. */
+  place: string | null;
   facts: TripFact[];
 }
 
@@ -107,4 +109,23 @@ export interface DayPost extends BaseRecord {
   day: ISODate;
   authorId: UUID | null;
   body: string;
+}
+
+/** A song listened to on the trip (on a day, optionally from a note). */
+export interface Song extends BaseRecord {
+  tripId: UUID;
+  day: ISODate | null;
+  entryId: UUID | null;
+  title: string;
+  artist: string;
+  /** Link to listen (Spotify, YouTube…), or null. */
+  url: string | null;
+  addedById: UUID | null;
+}
+
+/** Per-day settings of a trip. */
+export interface TripDay extends BaseRecord {
+  tripId: UUID;
+  day: ISODate;
+  coverMediaId: UUID | null;
 }

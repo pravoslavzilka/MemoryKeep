@@ -28,6 +28,7 @@ export type { Repos } from './createRepos';
 export type { Change, ChangeTopic } from './events';
 export type { NewEntry, EntryPatch } from './entriesRepo';
 export type { NewDayPost } from './boardRepo';
+export type { NewSong, SongDraft, SongPatch } from './songsRepo';
 export type { NewMedia, MediaMetadataPatch, VariantMeta } from './mediaRepo';
 export type { NewTrip, TripPatch, TripSummary } from './tripsRepo';
 export { NotFoundError, ValidationError } from './context';

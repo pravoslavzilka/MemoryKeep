@@ -89,7 +89,7 @@ describe('members, attribution and the day board', () => {
   });
 
   it('counts contributions per trip and member', async () => {
-    const { statsRepo, entriesRepo, boardRepo, mediaRepo, peopleRepo, trip, other, anna, bob, photo } = await world();
+    const { statsRepo, entriesRepo, songsRepo, mediaRepo, peopleRepo, trip, other, anna, bob, photo } = await world();
     await photo(trip.id, anna.id);
     await photo(trip.id, anna.id, null, 'video');
     const m = await photo(trip.id, bob.id);
@@ -97,12 +97,12 @@ describe('members, attribution and the day board', () => {
     await photo(other.id, bob.id);
     await photo(trip.id, null);
     await entriesRepo.create({ tripId: trip.id, body: 'n', authorId: bob.id, location: { lat: 49, lon: 20 } });
-    await boardRepo.create({ tripId: trip.id, day: '2025-08-01', authorId: anna.id, body: 'x' });
+    await songsRepo.create({ tripId: trip.id, day: '2025-08-01', addedById: anna.id, title: 'Summer' });
 
     const c = await statsRepo.contributions(trip.id);
     const by = (id: string) => c.find((x) => x.personId === id);
-    expect(by(anna.id)).toMatchObject({ photos: 1, videos: 1, notes: 0, places: 1, posts: 1 });
-    expect(by(bob.id)).toMatchObject({ photos: 1, videos: 0, notes: 1, places: 1, posts: 0 });
+    expect(by(anna.id)).toMatchObject({ photos: 1, videos: 1, notes: 0, places: 1, songs: 1 });
+    expect(by(bob.id)).toMatchObject({ photos: 1, videos: 0, notes: 1, places: 1, songs: 0 });
     expect(await statsRepo.contributions()).toHaveLength(3);
 
     await peopleRepo.addToTrip(trip.id, anna.id);
@@ -113,12 +113,12 @@ describe('members, attribution and the day board', () => {
   });
 
   it('finds searchable text and trips by area', async () => {
-    const { searchRepo, tripsRepo, entriesRepo, mediaRepo, boardRepo, peopleRepo, trip, other, photo } = await world();
-    await tripsRepo.update(trip.id, { description: 'Hike to Rysy', facts: [{ label: 'Peak', value: 'Gerlach' }] });
+    const { searchRepo, tripsRepo, entriesRepo, mediaRepo, songsRepo, peopleRepo, trip, other, photo } = await world();
+    await tripsRepo.update(trip.id, { description: 'Hike to Rysy', place: 'High Tatras', facts: [{ label: 'Peak', value: 'Gerlach' }] });
     await entriesRepo.create({ tripId: trip.id, body: 'Štrbské Pleso' });
     const m = await photo(trip.id, null, { lat: 49.12, lon: 20.06 });
     await mediaRepo.setCaption(m.id, 'Lake');
-    await boardRepo.create({ tripId: trip.id, day: '2025-08-01', body: 'Bryndzové halušky' });
+    await songsRepo.create({ tripId: trip.id, day: '2025-08-01', title: 'Tatry', artist: 'Kollárovci' });
     await peopleRepo.addByNameToTrip(trip.id, 'Cyril');
     await photo(other.id, null, { lat: 38.71, lon: -9.14 });
 
@@ -127,7 +127,7 @@ describe('members, attribution and the day board', () => {
       .filter((d) => d.tripId === trip.id)
       .map((d) => d.kind)
       .sort();
-    expect(kinds).toEqual(['caption', 'description', 'fact', 'member', 'note', 'post', 'title']);
+    expect(kinds).toEqual(['caption', 'description', 'fact', 'member', 'note', 'place', 'song', 'title']);
 
     expect(await searchRepo.tripsWithin([19.5, 49, 20.5, 49.3])).toEqual([{ tripId: trip.id, count: 1 }]);
     expect(await searchRepo.tripsWithin([-10, 38, -9, 39])).toEqual([{ tripId: other.id, count: 1 }]);

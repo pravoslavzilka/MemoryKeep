@@ -26,6 +26,8 @@ export const trips = sqliteTable(
     coverMediaId: text('cover_media_id'),
     /** One emoji shown on the trip's pin and title. */
     icon: text('icon'),
+    /** Where the trip was, as text ("Dolomites, Italy"). */
+    place: text('place'),
     // E2E: free-text trip fields will be encrypted with the trip key.
     facts: text('facts', { mode: 'json' }).$type<TripFact[]>().notNull().default([]),
   },
@@ -136,6 +138,42 @@ export const dayPosts = sqliteTable(
     body: text('body').notNull(),
   },
   (t) => [index('day_posts_trip_day_idx').on(t.tripId, t.day)],
+);
+
+/** Songs listened to on a trip: on a day, optionally attached to a note. */
+export const songs = sqliteTable(
+  'songs',
+  {
+    ...base,
+    tripId: text('trip_id')
+      .notNull()
+      .references(() => trips.id),
+    /** Local calendar day it belongs to (null = the trip as a whole). */
+    day: text('day'),
+    /** The note it was added in, if any. */
+    entryId: text('entry_id').references(() => entries.id),
+    // E2E: title/artist/url are encrypted with the trip key.
+    title: text('title').notNull(),
+    artist: text('artist').notNull().default(''),
+    url: text('url'),
+    addedById: text('added_by_id'),
+  },
+  (t) => [index('songs_trip_day_idx').on(t.tripId, t.day), index('songs_entry_idx').on(t.entryId)],
+);
+
+/** Per-day settings of a trip (for now: the day's cover photo). One row per trip day. */
+export const tripDays = sqliteTable(
+  'trip_days',
+  {
+    ...base,
+    tripId: text('trip_id')
+      .notNull()
+      .references(() => trips.id),
+    day: text('day').notNull(),
+    coverMediaId: text('cover_media_id'),
+  },
+  // SYNC: not unique on purpose — two devices may create a row for the same day; the newest `updated_at` wins.
+  (t) => [index('trip_days_trip_day_idx').on(t.tripId, t.day)],
 );
 
 /**

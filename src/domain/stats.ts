@@ -11,7 +11,8 @@ export interface Contribution {
   notes: number;
   /** Notes with a place + photo locations set by hand. */
   places: number;
-  posts: number;
+  /** Songs added. */
+  songs: number;
 }
 
 /** A photo, video or note, reduced to when and where. */
@@ -37,8 +38,8 @@ export interface MemberStat {
   videos: number;
   notes: number;
   places: number;
-  posts: number;
-  /** Activity score: every photo/video 1, note 3, place 2, board post 2. */
+  songs: number;
+  /** Activity score: every photo/video 1, note 3, place 2, song 1. */
   score: number;
 }
 
@@ -48,7 +49,7 @@ export interface Overview {
   photos: number;
   videos: number;
   notes: number;
-  posts: number;
+  songs: number;
   /** Distance along all trips' places in time order. */
   km: number;
   /** Members by activity, most active first. */
@@ -62,7 +63,7 @@ export interface Overview {
 }
 
 export const activityScore = (c: Omit<MemberStat, 'score' | 'personId' | 'trips'>): number =>
-  c.photos + c.videos + 3 * c.notes + 2 * c.places + 2 * c.posts;
+  c.photos + c.videos + 3 * c.notes + 2 * c.places + c.songs;
 
 function daysBetween(a: ISODate, b: ISODate): number {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
@@ -143,7 +144,7 @@ export function computeOverview(input: {
   const member = (id: UUID) => {
     let m = members.get(id);
     if (!m) {
-      m = { personId: id, trips: 0, photos: 0, videos: 0, notes: 0, places: 0, posts: 0, score: 0 };
+      m = { personId: id, trips: 0, photos: 0, videos: 0, notes: 0, places: 0, songs: 0, score: 0 };
       members.set(id, m);
     }
     return m;
@@ -156,7 +157,7 @@ export function computeOverview(input: {
     m.videos += c.videos;
     m.notes += c.notes;
     m.places += c.places;
-    m.posts += c.posts;
+    m.songs += c.songs;
   }
   for (const m of members.values()) m.score = activityScore(m);
   const ranked = [...members.values()].sort((a, b) => b.score - a.score || b.trips - a.trips);
@@ -173,7 +174,7 @@ export function computeOverview(input: {
     photos: its.filter((i) => i.kind === 'photo').length,
     videos: its.filter((i) => i.kind === 'video').length,
     notes: its.filter((i) => i.kind === 'note').length,
-    posts: contributions.filter((c) => tripIds.has(c.tripId)).reduce((s, c) => s + c.posts, 0),
+    songs: contributions.filter((c) => tripIds.has(c.tripId)).reduce((s, c) => s + c.songs, 0),
     km,
     members: ranked,
     mostTravelled: mostTravelled && mostTravelled.trips > 0 ? mostTravelled : null,

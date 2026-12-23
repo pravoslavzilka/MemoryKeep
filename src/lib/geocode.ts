@@ -1,4 +1,4 @@
-import { GEOCODER_URL, HOME_POINT } from '@/config';
+import { GEOCODER_URL, HOME_POINT, REVERSE_GEOCODER_URL } from '@/config';
 import { padBounds, type Bounds } from '@/domain/search';
 import type { GeoPoint } from '@/domain/types';
 
@@ -61,4 +61,21 @@ export async function geocodePlaces(query: string, signal?: AbortSignal): Promis
     places.push({ id: `${p.osm_type ?? ''}${p.osm_id ?? places.length}`, name: p.name, detail, center: { lat, lon }, bounds });
   }
   return places.slice(0, 5);
+}
+
+/**
+ * A readable name for where a trip was ("Cortina d'Ampezzo, Veneto, Italy"), from its centre.
+ * The point is rounded to 2 decimals (~1 km) before it is sent. Throws when offline.
+ */
+export async function placeNameFor(point: GeoPoint): Promise<string | null> {
+  const lat = point.lat.toFixed(2);
+  const lon = point.lon.toFixed(2);
+  const res = await fetch(`${REVERSE_GEOCODER_URL}?lat=${lat}&lon=${lon}&limit=1&lang=en`);
+  if (!res.ok) throw new Error(`Place lookup failed (${res.status})`);
+  const json = (await res.json()) as { features?: PhotonFeature[] };
+  const p = json.features?.[0]?.properties;
+  if (!p) return null;
+  const local = p.city ?? p.county ?? p.name;
+  const parts = [local, p.state, p.country].filter((x, i, a): x is string => !!x && a.indexOf(x) === i);
+  return parts.length ? parts.join(', ') : null;
 }

@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 
-import { dayPosts, entries, media, people, tripPeople, trips } from '../db/schema';
+import { entries, media, people, songs, tripPeople, trips } from '../db/schema';
 import type { Contribution, StatItem } from '../domain/stats';
 import type { UUID } from '../domain/types';
 import type { RepoContext } from './context';
@@ -13,7 +13,7 @@ export function createStatsRepo(ctx: RepoContext) {
   return {
     /**
      * Per trip and member: photos/videos added, notes written, places set
-     * (notes with a place + photo locations set by hand) and board posts.
+     * (notes with a place + photo locations set by hand) and songs added.
      */
     async contributions(tripId?: UUID): Promise<Contribution[]> {
       const byTrip = <T>(col: T) => (tripId ? eq(col as never, tripId) : undefined);
@@ -45,19 +45,19 @@ export function createStatsRepo(ctx: RepoContext) {
         .innerJoin(trips, eq(trips.id, entries.tripId))
         .where(and(isNull(entries.deletedAt), liveTrip, isNotNull(entries.authorId), byTrip(entries.tripId)))
         .groupBy(entries.tripId, entries.authorId);
-      const postRows = await db
-        .select({ tripId: dayPosts.tripId, personId: dayPosts.authorId, n: sql<number>`count(*)` })
-        .from(dayPosts)
-        .innerJoin(trips, eq(trips.id, dayPosts.tripId))
-        .where(and(isNull(dayPosts.deletedAt), liveTrip, isNotNull(dayPosts.authorId), byTrip(dayPosts.tripId)))
-        .groupBy(dayPosts.tripId, dayPosts.authorId);
+      const songRows = await db
+        .select({ tripId: songs.tripId, personId: songs.addedById, n: sql<number>`count(*)` })
+        .from(songs)
+        .innerJoin(trips, eq(trips.id, songs.tripId))
+        .where(and(isNull(songs.deletedAt), liveTrip, isNotNull(songs.addedById), byTrip(songs.tripId)))
+        .groupBy(songs.tripId, songs.addedById);
 
       const out = new Map<string, Contribution>();
       const at = (t: UUID, p: UUID) => {
         const k = `${t}|${p}`;
         let c = out.get(k);
         if (!c) {
-          c = { tripId: t, personId: p, photos: 0, videos: 0, notes: 0, places: 0, posts: 0 };
+          c = { tripId: t, personId: p, photos: 0, videos: 0, notes: 0, places: 0, songs: 0 };
           out.set(k, c);
         }
         return c;
@@ -73,7 +73,7 @@ export function createStatsRepo(ctx: RepoContext) {
         c.notes += Number(r.notes);
         c.places += Number(r.places);
       }
-      for (const r of postRows) at(r.tripId, r.personId!).posts += Number(r.n);
+      for (const r of songRows) at(r.tripId, r.personId!).songs += Number(r.n);
 
       // Drop contributions of deleted members.
       const alive = new Set((await db.select({ id: people.id }).from(people).where(isNull(people.deletedAt))).map((p) => p.id));
