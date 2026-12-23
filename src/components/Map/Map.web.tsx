@@ -1,0 +1,145 @@
+import 'maplibre-gl/dist/maplibre-gl.css';
+
+import * as maplibregl from 'maplibre-gl';
+import type { Point } from 'geojson';
+import type { GeoJSONSource, LayerSpecification } from 'maplibre-gl';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { MAP_STYLE_URL } from '@/config';
+
+import { labelsToGeoJSON, linesToGeoJSON, pinToGeoJSON, pointsToGeoJSON } from './geojson';
+import { CLUSTER_LAYER, PRESSABLE_POINT_LAYERS, SOURCE, clusterLayers, labelLayers, lineLayers, pinLayers, pointLayers } from './layers';
+import type { MapProps } from './types';
+
+const WORLD: [number, number, number, number] = [-170, -60, 170, 75];
+
+// Served from public/ (copied there on npm install): maplibre-gl can't find its worker inside Metro's bundle.
+maplibregl.setWorkerUrl(`${window.location.origin}/maplibre-gl-worker.mjs`);
+
+export default function Map(props: MapProps) {
+  const container = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const loaded = useRef(false);
+  const latest = useRef(props);
+  useLayoutEffect(() => {
+    latest.current = props;
+  });
+
+  // Create the map once.
+  useEffect(() => {
+    if (!container.current) return;
+    const vp = latest.current.viewport;
+    const map = new maplibregl.Map({
+      container: container.current,
+      style: MAP_STYLE_URL,
+      bounds: vp?.bounds ?? WORLD,
+      fitBoundsOptions: { padding: vp?.padding ?? 40, maxZoom: vp?.maxZoom ?? 15 },
+      attributionControl: { compact: true },
+    });
+    mapRef.current = map;
+    // Zoom buttons only for mouse users (touch can pinch); kept below the screens' floating buttons.
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+      const corner = container.current.querySelector<HTMLElement>('.maplibregl-ctrl-top-right');
+      if (corner) corner.style.top = '56px';
+    }
+
+    map.on('load', () => {
+      const p = latest.current;
+      map.addSource(SOURCE.lines, { type: 'geojson', data: linesToGeoJSON(p.lines ?? []) });
+      for (const l of lineLayers) map.addLayer({ ...l, source: SOURCE.lines } as LayerSpecification);
+      map.addSource(SOURCE.points, {
+        type: 'geojson',
+        data: pointsToGeoJSON(p.points ?? []),
+        cluster: p.cluster ?? false,
+        clusterRadius: 40,
+        clusterMaxZoom: 16,
+      });
+      for (const l of [...clusterLayers, ...pointLayers]) {
+        map.addLayer({ ...l, source: SOURCE.points } as LayerSpecification);
+      }
+      map.addSource(SOURCE.labels, { type: 'geojson', data: labelsToGeoJSON(p.labels ?? []) });
+      for (const l of labelLayers) map.addLayer({ ...l, source: SOURCE.labels } as LayerSpecification);
+      map.addSource(SOURCE.pin, { type: 'geojson', data: pinToGeoJSON(p.pin) });
+      for (const l of pinLayers) map.addLayer({ ...l, source: SOURCE.pin } as LayerSpecification);
+      loaded.current = true;
+    });
+
+    const pressable = [CLUSTER_LAYER, ...PRESSABLE_POINT_LAYERS];
+    map.on('click', async (e) => {
+      const layers = pressable.filter((id) => map.getLayer(id));
+      const [feature] = layers.length ? map.queryRenderedFeatures(e.point, { layers }) : [];
+      if (feature?.layer.id === CLUSTER_LAYER) {
+        const source = map.getSource(SOURCE.points) as GeoJSONSource;
+        const zoom = await source.getClusterExpansionZoom(feature.properties.cluster_id as number);
+        const [lng, lat] = (feature.geometry as Point).coordinates as [number, number];
+        map.easeTo({ center: [lng, lat], zoom: zoom + 0.5 });
+        return;
+      }
+      if (feature) {
+        latest.current.onPointPress?.(String(feature.properties.id));
+        return;
+      }
+      latest.current.onMapPress?.({ lat: e.lngLat.lat, lon: e.lngLat.lng });
+    });
+    map.on('mousemove', (e) => {
+      const layers = pressable.filter((id) => map.getLayer(id));
+      const hit = layers.length > 0 && map.queryRenderedFeatures(e.point, { layers }).length > 0;
+      map.getCanvas().style.cursor = hit ? 'pointer' : latest.current.onMapPress ? 'crosshair' : '';
+    });
+
+    // A map created (or fitted) while its screen was hidden has size 0; fit again once visible.
+    let wasHidden = container.current.clientWidth === 0;
+    const ro = new ResizeObserver(() => {
+      map.resize();
+      const hidden = (container.current?.clientWidth ?? 0) === 0;
+      const vp = latest.current.viewport;
+      if (wasHidden && !hidden && vp) map.fitBounds(vp.bounds, { padding: vp.padding ?? 40, maxZoom: vp.maxZoom ?? 15, duration: 0 });
+      wasHidden = hidden;
+    });
+    ro.observe(container.current);
+    return () => {
+      ro.disconnect();
+      loaded.current = false;
+      mapRef.current = null;
+      map.remove();
+    };
+  }, []);
+
+  // Push data changes into the sources (after the style has loaded).
+  const { points, lines, labels, pin } = props;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      (map.getSource(SOURCE.points) as GeoJSONSource | undefined)?.setData(pointsToGeoJSON(points ?? []));
+      (map.getSource(SOURCE.lines) as GeoJSONSource | undefined)?.setData(linesToGeoJSON(lines ?? []));
+      (map.getSource(SOURCE.labels) as GeoJSONSource | undefined)?.setData(labelsToGeoJSON(labels ?? []));
+      (map.getSource(SOURCE.pin) as GeoJSONSource | undefined)?.setData(pinToGeoJSON(pin));
+    };
+    if (loaded.current) apply();
+    else map.once('load', apply);
+  }, [points, lines, labels, pin]);
+
+  // Re-fit when the viewport key changes (the constructor already applied the initial one).
+  const vpKey = props.viewport?.key;
+  const [initialKey] = useState(props.viewport?.key);
+  const fittedKey = useRef(initialKey);
+  useEffect(() => {
+    const map = mapRef.current;
+    const vp = latest.current.viewport;
+    if (!map || !vp || vp.key === fittedKey.current) return;
+    fittedKey.current = vp.key;
+    if (map.getContainer().clientWidth === 0) return; // hidden: the ResizeObserver fits when shown
+    map.fitBounds(vp.bounds, { padding: vp.padding ?? 40, maxZoom: vp.maxZoom ?? 15, duration: 700 });
+  }, [vpKey]);
+
+  return (
+    <View style={[styles.root, props.style]}>
+      <div ref={container} style={{ position: 'absolute', inset: 0 }} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ root: { flex: 1, overflow: 'hidden' } });
