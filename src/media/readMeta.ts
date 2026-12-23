@@ -1,11 +1,9 @@
-import { parse as parseExif } from 'exifr';
 import { File } from 'expo-file-system';
 import { Asset } from 'expo-media-library';
 
-import { EXIFR_OPTIONS, interpretExif, type CaptureInfo } from './exif';
+import { EXIF_READ_LIMIT, interpretExif, type CaptureInfo } from './exif';
+import { parseExifBytes } from './parseExifBytes';
 import type { PickedFile } from './picked';
-
-const MAX_EXIF_READ = 40 * 1024 * 1024;
 
 /** Native: EXIF from the file bytes (fallback: picker EXIF), videos from the photo library. */
 export async function readMeta(file: PickedFile): Promise<CaptureInfo & { durationS: number | null }> {
@@ -15,11 +13,9 @@ export async function readMeta(file: PickedFile): Promise<CaptureInfo & { durati
   if (file.kind === 'photo') {
     let raw: Record<string, unknown> | null = null;
     try {
-      if (f.exists && f.size <= MAX_EXIF_READ) {
-        raw = ((await parseExif(await f.bytes(), EXIFR_OPTIONS)) as Record<string, unknown> | undefined) ?? null;
-      }
+      if (f.exists && f.size <= EXIF_READ_LIMIT) raw = await parseExifBytes(await f.bytes());
     } catch {
-      raw = null;
+      raw = null; // unreadable file: fall back to the picker's EXIF
     }
     const fromFile = interpretExif(raw, null);
     const fromPicker = interpretExif(file.pickerExif ?? null, null);

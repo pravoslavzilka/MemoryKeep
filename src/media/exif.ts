@@ -156,8 +156,11 @@ export function interpretExif(rawInput: Raw | null | undefined, fileDateMs: numb
 }
 
 /** exifr options: only the blocks we need, raw values (we interpret dates ourselves). */
+/** Photos larger than this are not read whole for EXIF (they fall back to the file date). */
+export const EXIF_READ_LIMIT = 60 * 1024 * 1024;
+
+// `tiff` is on by default; setting it explicitly breaks exifr's legacy build (used on native).
 export const EXIFR_OPTIONS = {
-  tiff: true,
   exif: true,
   gps: true,
   ifd1: false,

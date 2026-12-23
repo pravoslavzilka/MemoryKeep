@@ -31,20 +31,35 @@ async function draw(src: CanvasImageSource, w: number, h: number, longEdge: numb
   return { source: blob, mime: 'image/jpeg', width: cw, height: ch };
 }
 
-/** Thumb (~300px) + preview (~2000px) via the browser's decoder; EXIF orientation applied. */
+/**
+ * Decodes with the browser; HEIC (which Chrome/Firefox can't decode) goes through
+ * libheif compiled to WebAssembly, loaded only when first needed (~3 MB).
+ */
+async function decode(blob: Blob, maybeHeic: boolean): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  } catch (e) {
+    const heic = await import('heic-to');
+    if (!maybeHeic && !(await heic.isHeic(blob as File).catch(() => false))) throw e;
+    return heic.heicTo({ blob, type: 'bitmap' });
+  }
+}
+
+/** Thumb (~300px) + preview (~2000px); EXIF orientation applied. */
 export async function makePhotoVariants(file: PickedFile): Promise<PhotoVariants> {
   if (!file.blob) return { ok: false, reason: 'decode_failed' };
+  const heic = isHeic(file);
   let bitmap: ImageBitmap;
   try {
-    bitmap = await createImageBitmap(file.blob, { imageOrientation: 'from-image' });
+    bitmap = await decode(file.blob, heic);
   } catch {
-    // Chrome/Firefox can't decode HEIC; Safari can.
-    return { ok: false, reason: isHeic(file) ? 'heic_unsupported_web' : 'decode_failed' };
+    return { ok: false, reason: heic ? 'heic_unsupported_web' : 'decode_failed' };
   }
   try {
     const { width, height } = bitmap;
     const thumb = await draw(bitmap, width, height, THUMB_LONG_EDGE);
-    const needsPreview = Math.max(width, height) > PREVIEW_LONG_EDGE || !DISPLAYABLE.includes(file.mime);
+    // HEIC is never shown directly: browsers that can't decode it get the JPEG preview.
+    const needsPreview = Math.max(width, height) > PREVIEW_LONG_EDGE || !DISPLAYABLE.includes(file.mime) || heic;
     const preview = needsPreview ? await draw(bitmap, width, height, PREVIEW_LONG_EDGE) : null;
     return { ok: true, width, height, thumb, preview };
   } finally {

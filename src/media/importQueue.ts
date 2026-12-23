@@ -71,7 +71,7 @@ async function pool<T>(items: T[], n: number, worker: (item: T) => Promise<void>
  *  3. for each file: save the original, build thumb/preview (photo) or poster (video), mark ready.
  * A failing file never stops the others.
  */
-export async function startImport(tripId: UUID, files: PickedFile[]): Promise<void> {
+export async function startImport(tripId: UUID, files: PickedFile[], addedById: UUID | null = null): Promise<void> {
   const { phase } = useImport.getState();
   if (phase === 'analyzing' || phase === 'importing') throw new Error('An import is already running');
   set({
@@ -108,13 +108,13 @@ export async function startImport(tripId: UUID, files: PickedFile[]): Promise<vo
   for (const f of files) if (skipDuplicates && dupKeys.has(f.key)) setItem(f.key, { status: 'skipped', message: 'Already in this trip' });
   set({ phase: 'importing' });
 
-  await pool(todo, IMPORT_PROCESS_CONCURRENCY, (f) => importOne(tripId, f, meta.get(f.key)!));
+  await pool(todo, IMPORT_PROCESS_CONCURRENCY, (f) => importOne(tripId, f, meta.get(f.key)!, addedById));
 
   await fillTripDates(tripId).catch(() => undefined);
   set({ phase: 'finished' });
 }
 
-async function importOne(tripId: UUID, f: PickedFile, m: CaptureInfo & { durationS: number | null }) {
+async function importOne(tripId: UUID, f: PickedFile, m: CaptureInfo & { durationS: number | null }, addedById: UUID | null) {
   const { mediaRepo } = getRepos();
   setItem(f.key, { status: 'importing' });
   let mediaId: UUID | null = null;
@@ -132,6 +132,7 @@ async function importOne(tripId: UUID, f: PickedFile, m: CaptureInfo & { duratio
       width: m.width,
       height: m.height,
       durationS: m.durationS,
+      addedById,
     });
     mediaId = media.id;
     setItem(f.key, { mediaId });
@@ -153,7 +154,7 @@ async function importOne(tripId: UUID, f: PickedFile, m: CaptureInfo & { duratio
         if (v.preview) await mediaRepo.putVariant(media.id, 'preview', v.preview.source, v.preview);
         await mediaRepo.setMetadata(media.id, { width: v.width, height: v.height });
       } else if (v.reason === 'heic_unsupported_web') {
-        reason = 'heic_unsupported_web'; // stored fine, just not viewable in this browser
+        reason = 'heic_unsupported_web'; // original stored fine; converting it failed
       } else {
         await mediaRepo.setStatus(media.id, 'failed', 'decode_failed');
         setItem(f.key, { status: 'failed', message: 'Could not read this image' });
@@ -170,30 +171,72 @@ async function importOne(tripId: UUID, f: PickedFile, m: CaptureInfo & { duratio
     }
 
     await mediaRepo.setStatus(media.id, 'ready', reason);
-    setItem(f.key, reason ? { status: 'unsupported', message: 'HEIC: saved, but this browser cannot show it' } : { status: 'done' });
+    setItem(f.key, reason ? { status: 'unsupported', message: 'HEIC: saved, but could not be converted' } : { status: 'done' });
   } catch (e) {
     if (mediaId) await mediaRepo.setStatus(mediaId, 'failed', 'storage_failed').catch(() => undefined);
     setItem(f.key, { status: 'failed', message: errorText(e) });
   }
 }
 
-/** If the trip has no dates yet, take them from its media. */
+/**
+ * Takes the trip's dates from its media: fills missing dates and widens the range when
+ * photos were taken outside it (never narrows it).
+ */
 async function fillTripDates(tripId: UUID) {
   const { tripsRepo, mediaRepo } = getRepos();
   const trip = await tripsRepo.get(tripId);
-  if (!trip || (trip.startDate && trip.endDate)) return;
+  if (!trip) return;
   const days = (await mediaRepo.listByTrip(tripId))
     // Only real capture times: a file date (e.g. a photo copied today) would stretch the trip.
     .filter((m) => m.takenAt && m.takenAtSource !== 'file' && m.status !== 'failed')
     .map((m) => localDay(m.takenAt!, m.tzOffsetMin))
     .sort();
   if (days.length === 0) return;
-  await tripsRepo.update(tripId, {
-    startDate: trip.startDate ?? days[0]!,
-    endDate: trip.endDate ?? days[days.length - 1]!,
-  });
+  const first = days[0]!;
+  const last = days[days.length - 1]!;
+  const startDate = trip.startDate && trip.startDate <= first ? trip.startDate : first;
+  const endDate = trip.endDate && trip.endDate >= last ? trip.endDate : last;
+  if (startDate !== trip.startDate || endDate !== trip.endDate) await tripsRepo.update(tripId, { startDate, endDate });
 }
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+let repairing: Promise<number> | null = null;
+
+/**
+ * Builds the missing thumbnails/previews of HEIC photos imported before this browser
+ * could convert HEIC (status reason 'heic_unsupported_web'). Returns how many were fixed.
+ */
+export function repairHeicPhotos(): Promise<number> {
+  repairing ??= (async () => {
+    const { mediaRepo } = getRepos();
+    let fixed = 0;
+    for (const m of await mediaRepo.listByStatusReason('heic_unsupported_web')) {
+      try {
+        const blob = await mediaRepo.readVariant(m.id, 'original');
+        if (!blob) continue;
+        const v = await makePhotoVariants({
+          key: m.id,
+          name: m.originalFilename,
+          mime: m.mime,
+          kind: 'photo',
+          bytes: m.bytes,
+          uri: '',
+          blob,
+        });
+        if (!v.ok) continue;
+        await mediaRepo.putVariant(m.id, 'thumb', v.thumb.source, v.thumb);
+        if (v.preview) await mediaRepo.putVariant(m.id, 'preview', v.preview.source, v.preview);
+        await mediaRepo.setMetadata(m.id, { width: v.width, height: v.height });
+        await mediaRepo.setStatus(m.id, 'ready', null);
+        fixed++;
+      } catch {
+        // leave it for the next start
+      }
+    }
+    return fixed;
+  })().finally(() => (repairing = null));
+  return repairing;
 }
