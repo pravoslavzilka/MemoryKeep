@@ -34,3 +34,13 @@ export function centroid(points: GeoPoint[]): GeoPoint | null {
   const lat = Math.atan2(z, Math.sqrt(x * x + y * y));
   return { lat: (lat * 180) / Math.PI, lon: (lon * 180) / Math.PI };
 }
+
+/** Great-circle distance in km. */
+export function distanceKm(a: GeoPoint, b: GeoPoint): number {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLon = toRad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}

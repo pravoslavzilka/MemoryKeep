@@ -22,6 +22,8 @@ const m = (id: string, takenAt: string | null, tz: number | null, location: Medi
   durationS: null,
   bytes: 1,
   caption: '',
+  addedById: null,
+  locationSetById: null,
   status: 'ready',
   statusReason: null,
 });
@@ -30,6 +32,7 @@ const e = (id: string, happenedAt: string | null, tz: number | null, location: E
   id,
   tripId: 't',
   body: id,
+  authorId: null,
   happenedAt,
   tzOffsetMin: tz,
   location,
@@ -80,5 +83,14 @@ describe('trip filters', () => {
     expect(matchesFilter(trip, { years: [2024], personIds: [] })).toBe(false);
     expect(matchesFilter(trip, { years: [], personIds: ['anna', 'bob'] })).toBe(true);
     expect(matchesFilter(trip, { years: [], personIds: ['anna', 'clara'] })).toBe(false);
+  });
+});
+
+describe('filterTimeline', () => {
+  it('keeps day numbers when filtering', async () => {
+    const { buildTimeline, filterTimeline } = await import('./timeline');
+    const days = buildTimeline([m('a', '2026-07-14T08:00:00Z', 120), m('b', '2026-07-15T08:00:00Z', 120)], []);
+    const only = filterTimeline(days, (i) => i.kind === 'media' && i.media.id === 'b');
+    expect(only.map((d) => [d.day, d.index, d.media.length])).toEqual([['2026-07-15', 1, 1]]);
   });
 });

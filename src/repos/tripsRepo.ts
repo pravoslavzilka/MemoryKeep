@@ -4,16 +4,17 @@ import { media, people, tripPeople, trips } from '../db/schema';
 import { centroid } from '../domain/geo';
 import type { GeoPoint, ISODate, ISOInstant, Trip, TripFact, UUID } from '../domain/types';
 import { NotFoundError, ValidationError, type RepoContext } from './context';
-import { normDate } from './validate';
+import { normDate, normIcon } from './validate';
 
 export interface NewTrip {
   title: string;
   description?: string;
   startDate?: ISODate | null;
   endDate?: ISODate | null;
+  icon?: string | null;
 }
 
-export type TripPatch = Partial<Pick<Trip, 'title' | 'description' | 'startDate' | 'endDate' | 'coverMediaId' | 'facts'>>;
+export type TripPatch = Partial<Pick<Trip, 'title' | 'description' | 'startDate' | 'endDate' | 'coverMediaId' | 'facts' | 'icon'>>;
 
 export interface TripSummary {
   trip: Trip;
@@ -40,6 +41,7 @@ const toTrip = (r: TripRow): Trip => ({
   startDate: r.startDate,
   endDate: r.endDate,
   coverMediaId: r.coverMediaId,
+  icon: r.icon,
   facts: r.facts,
 });
 
@@ -161,6 +163,7 @@ export function createTripsRepo(ctx: RepoContext) {
         startDate,
         endDate,
         coverMediaId: null,
+        icon: normIcon(input.icon),
         facts: [],
       };
       // E2E: a new trip will get its own symmetric key here.
@@ -178,6 +181,7 @@ export function createTripsRepo(ctx: RepoContext) {
         startDate: patch.startDate !== undefined ? normDate(patch.startDate) : current.startDate,
         endDate: patch.endDate !== undefined ? normDate(patch.endDate) : current.endDate,
         facts: patch.facts !== undefined ? cleanFacts(patch.facts) : current.facts,
+        icon: patch.icon !== undefined ? normIcon(patch.icon) : current.icon,
         updatedAt: ctx.clock(),
       };
       checkRange(next.startDate, next.endDate);
@@ -197,6 +201,7 @@ export function createTripsRepo(ctx: RepoContext) {
           startDate: next.startDate,
           endDate: next.endDate,
           coverMediaId: next.coverMediaId,
+          icon: next.icon,
           facts: next.facts,
           updatedAt: next.updatedAt,
         })

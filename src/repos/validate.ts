@@ -31,3 +31,18 @@ export function normLocation(value: GeoPoint | null | undefined): GeoPoint | nul
   if (!isValidGeoPoint(value)) throw new ValidationError(`Invalid location: ${JSON.stringify(value)}`);
   return { lat: value.lat, lon: value.lon };
 }
+
+/** A YYYY-MM-DD calendar day (validated), or throws. */
+export function mustDay(day: string): string {
+  const d = normDate(day);
+  if (!d) throw new ValidationError('A day must be YYYY-MM-DD');
+  return d;
+}
+
+/** A trip icon: one short emoji / symbol, or null. */
+export function normIcon(icon: string | null | undefined): string | null {
+  const t = (icon ?? '').trim();
+  if (!t) return null;
+  if ([...t].length > 8) throw new ValidationError('Trip icon must be a single emoji');
+  return t;
+}

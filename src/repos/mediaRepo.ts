@@ -17,6 +17,7 @@ import type {
 import { extForMime, mediaStorageKey } from '../storage/keys';
 import type { FileSource } from '../storage/types';
 import { NotFoundError, ValidationError, type RepoContext } from './context';
+import { checkMember } from './memberCheck';
 import { normInstant, normLocation, normTzOffset } from './validate';
 
 export interface NewMedia {
@@ -33,6 +34,8 @@ export interface NewMedia {
   width?: number | null;
   height?: number | null;
   durationS?: number | null;
+  /** Member who took / added it. */
+  addedById?: UUID | null;
 }
 
 /** Fields the import pipeline fills in after reading metadata. */
@@ -68,6 +71,8 @@ const toMedia = (r: MediaRow): Media => ({
   durationS: r.durationS,
   bytes: r.bytes,
   caption: r.caption,
+  addedById: r.addedById,
+  locationSetById: r.locationSetById,
   status: r.status,
   statusReason: r.statusReason,
 });
@@ -208,6 +213,8 @@ export function createMediaRepo(ctx: RepoContext) {
         durationS: input.durationS ?? null,
         bytes: input.bytes,
         caption: '',
+        addedById: await checkMember(db, input.addedById),
+        locationSetById: null,
         status: 'importing',
         statusReason: null,
       };
@@ -248,15 +255,32 @@ export function createMediaRepo(ctx: RepoContext) {
       return write(id, m.tripId, { caption });
     },
 
-    /** User-set location (null clears it). */
-    async setLocation(id: UUID, location: GeoPoint | null): Promise<Media> {
+    /** User-set location (null clears it); `byId` = member who set it. */
+    async setLocation(id: UUID, location: GeoPoint | null, byId: UUID | null = null): Promise<Media> {
       const m = await mustGet(id);
       const loc = normLocation(location);
       return write(id, m.tripId, {
         lat: loc?.lat ?? null,
         lon: loc?.lon ?? null,
         locationSource: loc ? 'manual' : null,
+        locationSetById: loc ? await checkMember(db, byId) : null,
       });
+    },
+
+    /** "Photo by": the member who took / added it (null = unknown). */
+    async setAddedBy(id: UUID, personId: UUID | null): Promise<Media> {
+      const m = await mustGet(id);
+      return write(id, m.tripId, { addedById: await checkMember(db, personId) });
+    },
+
+    /** Live media with the given status reason, across trips (e.g. HEIC that still needs converting). */
+    async listByStatusReason(reason: MediaStatusReason): Promise<Media[]> {
+      const rows = await db
+        .select()
+        .from(media)
+        .where(and(live, eq(media.statusReason, reason)))
+        .orderBy(...timeOrder);
+      return rows.map(toMedia);
     },
 
     /** User-corrected capture time. */

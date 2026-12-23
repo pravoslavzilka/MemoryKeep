@@ -1,10 +1,18 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 
 import { people, tripPeople, trips } from '../db/schema';
+import { memberColor } from '../domain/members';
 import type { Person, UUID } from '../domain/types';
 import { NotFoundError, ValidationError, type RepoContext } from './context';
 
 type PersonRow = typeof people.$inferSelect;
+
+/** Stable colour for members stored before colours existed. */
+function fallbackColor(id: string): string {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return memberColor(Math.abs(h));
+}
 
 const toPerson = (r: PersonRow): Person => ({
   id: r.id,
@@ -12,6 +20,7 @@ const toPerson = (r: PersonRow): Person => ({
   updatedAt: r.updatedAt,
   deletedAt: r.deletedAt,
   name: r.name,
+  color: r.color ?? fallbackColor(r.id),
 });
 
 function cleanName(name: string): string {
@@ -48,9 +57,21 @@ export function createPeopleRepo(ctx: RepoContext) {
     return row ? toPerson(row) : null;
   }
 
-  async function create(name: string): Promise<Person> {
+  async function create(name: string, color?: string | null): Promise<Person> {
     const now = ctx.clock();
-    const row: PersonRow = { id: ctx.newId(), createdAt: now, updatedAt: now, deletedAt: null, name: cleanName(name) };
+    // New members get the next palette colour (counting deleted ones keeps colours stable).
+    const count = await db
+      .select({ n: sql<number>`count(*)` })
+      .from(people)
+      .get();
+    const row: PersonRow = {
+      id: ctx.newId(),
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+      name: cleanName(name),
+      color: color ?? memberColor(Number(count?.n ?? 0)),
+    };
     await db.insert(people).values(row);
     ctx.events.emit({ topic: 'people', id: row.id });
     return toPerson(row);
@@ -98,6 +119,14 @@ export function createPeopleRepo(ctx: RepoContext) {
         .update(people)
         .set({ name: cleanName(name), updatedAt: ctx.clock() })
         .where(eq(people.id, id));
+      ctx.events.emit({ topic: 'people', id });
+      return mustGet(id);
+    },
+
+    async setColor(id: UUID, color: string): Promise<Person> {
+      if (!/^#[0-9a-f]{6}$/i.test(color)) throw new ValidationError('Colour must look like #1971c2');
+      await mustGet(id);
+      await db.update(people).set({ color, updatedAt: ctx.clock() }).where(eq(people.id, id));
       ctx.events.emit({ topic: 'people', id });
       return mustGet(id);
     },

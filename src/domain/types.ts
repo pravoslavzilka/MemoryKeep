@@ -29,12 +29,16 @@ export interface Trip extends BaseRecord {
   startDate: ISODate | null;
   endDate: ISODate | null;
   coverMediaId: UUID | null;
+  /** One emoji, or null. */
+  icon: string | null;
   facts: TripFact[];
 }
 
-/** People on a trip. In v0 these are just names, not accounts. */
+/** Members (people on trips). In v0 these are just names, not accounts. */
 export interface Person extends BaseRecord {
   name: string;
+  /** Hex colour for chips/avatars. */
+  color: string | null;
 }
 
 export interface TripPerson {
@@ -65,6 +69,10 @@ export interface Media extends BaseRecord {
   durationS: number | null; // videos only
   bytes: number;
   caption: string;
+  /** Member who took / added it. */
+  addedById: UUID | null;
+  /** Member who set the location by hand. */
+  locationSetById: UUID | null;
   status: MediaStatus;
   statusReason: MediaStatusReason | null;
 }
@@ -90,4 +98,13 @@ export interface Entry extends BaseRecord {
   tzOffsetMin: number | null;
   location: GeoPoint | null;
   mediaIds: UUID[];
+  authorId: UUID | null;
+}
+
+/** A message on a trip day's board. */
+export interface DayPost extends BaseRecord {
+  tripId: UUID;
+  day: ISODate;
+  authorId: UUID | null;
+  body: string;
 }

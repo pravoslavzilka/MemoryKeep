@@ -4,6 +4,7 @@ import { entries, media, trips } from '../db/schema';
 import { toGeoPoint } from '../domain/geo';
 import type { Entry, GeoPoint, ISOInstant, UUID } from '../domain/types';
 import { NotFoundError, ValidationError, type RepoContext } from './context';
+import { checkMember } from './memberCheck';
 import { normInstant, normLocation, normTzOffset } from './validate';
 
 export interface NewEntry {
@@ -13,6 +14,7 @@ export interface NewEntry {
   tzOffsetMin?: number | null;
   location?: GeoPoint | null;
   mediaIds?: UUID[];
+  authorId?: UUID | null;
 }
 
 export type EntryPatch = Partial<Omit<NewEntry, 'tripId'>>;
@@ -30,6 +32,7 @@ const toEntry = (r: EntryRow): Entry => ({
   tzOffsetMin: r.tzOffsetMin,
   location: toGeoPoint(r.lat, r.lon),
   mediaIds: r.mediaIds,
+  authorId: r.authorId,
 });
 
 const timeOrder = [sql`${entries.happenedAt} IS NULL`, entries.happenedAt, entries.createdAt, entries.id] as const;
@@ -110,6 +113,7 @@ export function createEntriesRepo(ctx: RepoContext) {
         lat: location?.lat ?? null,
         lon: location?.lon ?? null,
         mediaIds: await checkMedia(input.tripId, input.mediaIds ?? []),
+        authorId: await checkMember(db, input.authorId),
       };
       // E2E: body is encrypted with the trip key.
       await db.insert(entries).values(row);
@@ -129,6 +133,7 @@ export function createEntriesRepo(ctx: RepoContext) {
         set.lon = loc?.lon ?? null;
       }
       if (patch.mediaIds !== undefined) set.mediaIds = await checkMedia(current.tripId, patch.mediaIds);
+      if (patch.authorId !== undefined) set.authorId = await checkMember(db, patch.authorId);
       await db.update(entries).set(set).where(eq(entries.id, id));
       ctx.events.emit({ topic: 'entries', tripId: current.tripId, id });
       return mustGet(id);

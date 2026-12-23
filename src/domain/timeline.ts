@@ -95,3 +95,14 @@ export function boundsOf(points: GeoPoint[]): [number, number, number, number] |
   }
   return [w, s, e, n];
 }
+
+/**
+ * Keeps only the items passing `keep` (e.g. one member's photos), dropping days left empty.
+ * Day indices (and so colours / "Day N") stay those of the full trip.
+ */
+export function filterTimeline(days: TimelineDay[], keep: (item: TimelineItem) => boolean): TimelineDay[] {
+  return days.flatMap((d) => {
+    const items = d.items.filter(keep);
+    return items.length ? [toDay(d.day, d.index, items)] : [];
+  });
+}

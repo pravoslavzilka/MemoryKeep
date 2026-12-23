@@ -24,6 +24,8 @@ export const trips = sqliteTable(
     startDate: text('start_date'),
     endDate: text('end_date'),
     coverMediaId: text('cover_media_id'),
+    /** One emoji shown on the trip's pin and title. */
+    icon: text('icon'),
     // E2E: free-text trip fields will be encrypted with the trip key.
     facts: text('facts', { mode: 'json' }).$type<TripFact[]>().notNull().default([]),
   },
@@ -35,6 +37,8 @@ export const trips = sqliteTable(
 export const people = sqliteTable('people', {
   ...base,
   name: text('name').notNull(),
+  /** Hex colour used for the member's chips and avatar. */
+  color: text('color'),
 });
 
 export const tripPeople = sqliteTable(
@@ -72,6 +76,10 @@ export const media = sqliteTable(
     durationS: real('duration_s'),
     bytes: integer('bytes').notNull(),
     caption: text('caption').notNull().default(''),
+    /** Member who took / added the photo ("Photo by"). */
+    addedById: text('added_by_id'),
+    /** Member who set the location by hand (null when it came from the file). */
+    locationSetById: text('location_set_by_id'),
     status: text('status', { enum: ['importing', 'processing', 'ready', 'failed'] }).notNull(),
     statusReason: text('status_reason').$type<MediaStatusReason>(),
   },
@@ -108,6 +116,34 @@ export const entries = sqliteTable(
     lat: real('lat'),
     lon: real('lon'),
     mediaIds: text('media_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    authorId: text('author_id'),
   },
   (t) => [index('entries_trip_time_idx').on(t.tripId, t.happenedAt)],
 );
+
+/** Short messages members leave on a trip day's board. */
+export const dayPosts = sqliteTable(
+  'day_posts',
+  {
+    ...base,
+    tripId: text('trip_id')
+      .notNull()
+      .references(() => trips.id),
+    /** Local calendar day of the trip the post is about. */
+    day: text('day').notNull(),
+    authorId: text('author_id'),
+    // E2E: body is encrypted with the trip key.
+    body: text('body').notNull(),
+  },
+  (t) => [index('day_posts_trip_day_idx').on(t.tripId, t.day)],
+);
+
+/**
+ * Settings of this device only (e.g. which member is using it).
+ * SYNC: never synced — this table stays local on purpose.
+ */
+export const deviceSettings = sqliteTable('device_settings', {
+  key: text('key').primaryKey(),
+  value: text('value'),
+  ...stamps,
+});
