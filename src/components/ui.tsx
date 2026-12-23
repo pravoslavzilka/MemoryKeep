@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
 
-import { colors, radius } from '@/theme';
+import { colors, fonts, radius, shadow, type } from '@/theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -130,13 +130,45 @@ export function Input(props: TextInputProps) {
   return <TextInput placeholderTextColor="#9a9da3" {...props} style={[styles.input, props.multiline && styles.multiline, props.style]} />;
 }
 
-export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
+export function SectionTitle({ children, right, icon }: { children: ReactNode; right?: ReactNode; icon?: IconName }) {
   return (
     <View style={styles.sectionRow}>
-      <Text style={styles.sectionTitle}>{children}</Text>
+      <View style={styles.sectionLeft}>
+        {icon ? <Icon name={icon} size={20} color={colors.accent} /> : null}
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          {children}
+        </Text>
+      </View>
       {right}
     </View>
   );
+}
+
+/** A paper card with a soft shadow. */
+export function Card({
+  children,
+  style,
+  onPress,
+  label,
+}: {
+  children: ReactNode;
+  style?: ViewStyle | ViewStyle[];
+  onPress?: () => void;
+  label?: string;
+}) {
+  if (onPress) {
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={({ pressed }) => [ui.card, style, pressed && { opacity: 0.85 }]}
+      >
+        {children}
+      </Pressable>
+    );
+  }
+  return <View style={[ui.card, style]}>{children}</View>;
 }
 
 export function Empty({ icon, title, text, action }: { icon: IconName; title: string; text?: string; action?: ReactNode }) {
@@ -151,18 +183,19 @@ export function Empty({ icon, title, text, action }: { icon: IconName; title: st
 }
 
 export const ui = StyleSheet.create({
-  page: { padding: 16, gap: 16, paddingBottom: 48, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  page: { padding: 18, gap: 18, paddingBottom: 56, maxWidth: 760, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   muted: { color: colors.muted },
-  small: { fontSize: 13, color: colors.muted },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text },
+  small: { fontSize: type.sm, color: colors.muted },
+  title: { fontSize: type.xxl, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
   card: {
     backgroundColor: colors.card,
-    borderRadius: radius.md,
-    padding: 12,
+    borderRadius: radius.lg,
+    padding: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+    ...shadow,
   },
 });
 
@@ -172,20 +205,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
     borderRadius: radius.md,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  buttonSmall: { paddingHorizontal: 10, paddingVertical: 6 },
-  buttonText: { fontSize: 15, fontWeight: '600' },
-  buttonTextSmall: { fontSize: 13 },
+  buttonSmall: { paddingHorizontal: 12, paddingVertical: 7 },
+  buttonText: { fontSize: 17, fontWeight: '600' },
+  buttonTextSmall: { fontSize: 15 },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -198,41 +231,44 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 18,
     backgroundColor: colors.chip,
     borderWidth: 1,
     borderColor: 'transparent',
     maxWidth: 220,
   },
   chipFloating: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     shadowColor: '#000',
     shadowOpacity: 0.15,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
-  chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  chipText: { fontSize: 15, fontWeight: '600', color: colors.text },
   dot: { width: 8, height: 8, borderRadius: 4 },
   field: { gap: 6 },
-  label: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
-  hint: { fontSize: 12, color: colors.muted },
+  label: { fontSize: type.sm, fontWeight: '700', color: colors.text },
+  hint: { fontSize: type.xs, color: colors.muted },
   input: {
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: type.md,
     color: colors.text,
+    // Web: a warm focus ring instead of the browser's black one.
+    outlineColor: colors.accent,
   },
   multiline: { minHeight: 120, textAlignVertical: 'top' },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.6 },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  sectionLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  sectionTitle: { fontSize: type.lg, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
   empty: { alignItems: 'center', gap: 8, padding: 24 },
-  emptyTitle: { fontSize: 17, fontWeight: '600', color: colors.text, textAlign: 'center' },
+  emptyTitle: { fontSize: 19, fontWeight: '600', color: colors.text, textAlign: 'center' },
   emptyText: { color: colors.muted, textAlign: 'center' },
 });

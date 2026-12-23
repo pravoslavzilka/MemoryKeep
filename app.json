@@ -48,7 +48,8 @@
           "locationWhenInUsePermission": "MemoryKeep uses your location to tag notes when you ask it to."
         }
       ],
-      "@maplibre/maplibre-react-native"
+      "@maplibre/maplibre-react-native",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true
