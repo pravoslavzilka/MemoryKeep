@@ -3,6 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { KeepScreenOnRow } from '@/components/auth/KeepScreenOnRow';
 import { MemberPicker } from '@/components/members/Avatar';
 import { Button, Empty, Field, Icon, type IconName, ui } from '@/components/ui';
 import { plural } from '@/domain/format';
@@ -68,6 +69,7 @@ export default function ImportScreen() {
             <MemberPicker members={members} value={addedBy} onChange={setBy} allowNone />
           </Field>
         ) : null}
+        {running && signedIn ? <KeepScreenOnRow /> : null}
         {otherRunning ? (
           <Text style={ui.muted}>Práve prebieha import do iného výletu. Počkajte, kým skončí.</Text>
         ) : (

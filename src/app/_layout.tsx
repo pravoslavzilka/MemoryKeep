@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { restoreSession, useAuth } from '@/auth/session';
 import { LoginScreen } from '@/components/auth/LoginScreen';
+import { SyncGuards } from '@/sync/guards';
 import { startSync, stopSync } from '@/sync/runtime';
 import { repairHeicPhotos } from '@/media/importQueue';
 import { getRepos, initRepos } from '@/repos';
@@ -104,6 +105,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
+        <SyncGuards />
         <Stack
           screenOptions={{
             headerTintColor: colors.text,

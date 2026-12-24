@@ -16,9 +16,17 @@ interface SyncStatus {
   pendingUploads: number;
   /** First problem of the last round, for the details popup. */
   problem: string | null;
+  /** This device has changes or files that aren't on the server yet (closing the app would delay them). */
+  unsent: boolean;
 }
 
-export const useSync = create<SyncStatus>(() => ({ state: 'off', lastSyncAt: null, pendingUploads: 0, problem: null }));
+export const useSync = create<SyncStatus>(() => ({
+  state: 'off',
+  lastSyncAt: null,
+  pendingUploads: 0,
+  problem: null,
+  unsent: false,
+}));
 
 const EVERY_MS = 60_000;
 const AFTER_CHANGE_MS = 4_000;
@@ -29,6 +37,8 @@ let debounce: ReturnType<typeof setTimeout> | null = null;
 let stopListening: (() => void) | null = null;
 let running: Promise<void> | null = null;
 let again = false;
+/** A local change happened since the current round started. */
+let changedSinceStart = false;
 
 const online = () => Platform.OS !== 'web' || typeof navigator === 'undefined' || navigator.onLine !== false;
 
@@ -39,15 +49,18 @@ async function round(): Promise<void> {
     return;
   }
   useSync.setState({ state: 'syncing' });
+  changedSinceStart = false;
   try {
     await refreshProfiles();
     const report = await engine.syncOnce();
     if (report.errors.length) console.warn('[sync]', report.errors);
+    const failedPushes = report.errors.some((e) => e.startsWith('push ') || e.startsWith('trip '));
     useSync.setState({
       state: report.errors.length ? 'error' : 'idle',
       lastSyncAt: new Date().toISOString(),
       pendingUploads: report.pendingUploads,
       problem: report.errors[0] ?? null,
+      unsent: changedSinceStart || report.pendingUploads > 0 || failedPushes,
     });
     if (report.pulled) void engine.prefetchThumbs().catch(() => {});
   } catch (e) {
@@ -96,6 +109,8 @@ export function startSync(): void {
   // Local edits sync a few seconds later (not the sync's own writes).
   const unsub = ctx.events.subscribe(() => {
     if (e.isApplying()) return;
+    changedSinceStart = true;
+    if (!useSync.getState().unsent) useSync.setState({ unsent: true });
     if (debounce) clearTimeout(debounce);
     debounce = setTimeout(() => void syncNow(), AFTER_CHANGE_MS);
   });
@@ -112,6 +127,8 @@ export function startSync(): void {
       window.removeEventListener('focus', wake);
     }
   };
+  // Until the first round is done we don't know whether an earlier session left work behind.
+  useSync.setState({ unsent: true });
   void syncNow();
 }
 
@@ -124,5 +141,5 @@ export function stopSync(): void {
   stopListening = null;
   engine = null;
   getSyncContext().setFetcher(null);
-  useSync.setState({ state: 'off', pendingUploads: 0, problem: null });
+  useSync.setState({ state: 'off', pendingUploads: 0, problem: null, unsent: false });
 }
