@@ -156,6 +156,20 @@ describe('sync between members', () => {
     expect((await anna.mediaRepo.get(p.id))?.addedById).toBe(BOB);
   });
 
+  it('a big upload is published in groups, and all of it arrives', async () => {
+    const { anna, bob } = await world();
+    const trip = await anna.tripsRepo.create({ title: 'Poloniny' });
+    await anna.peopleRepo.addToTrip(trip.id, BOB);
+    const photos = [];
+    for (let i = 0; i < 15; i++) photos.push(await photo(anna, trip.id, `foto ${i}`)); // 30 files
+    const report = await anna.sync();
+    expect(report.errors).toEqual([]);
+    expect(report.uploaded).toBe(30);
+    await bob.sync();
+    for (const p of photos)
+      expect(await (await bob.engine.downloadFile(`media/${p.id}/thumb.jpg`))?.text()).toBe(`thumb of foto ${photos.indexOf(p)}`);
+  });
+
   it('a reopened app can show pictures before its first sync round', async () => {
     const { anna, bob } = await world();
     const trip = await anna.tripsRepo.create({ title: 'Bratislava' });

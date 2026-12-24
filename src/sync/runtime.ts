@@ -5,6 +5,7 @@ import { getAccountKeys, refreshProfiles, useAuth } from '../auth/session';
 import { supabase } from '../auth/supabase';
 import { getSyncContext } from '../repos';
 import { createSyncEngine, type SyncEngine } from './engine';
+import { withTimeout } from './steps';
 import { createSupabaseRemote } from './supabaseRemote';
 
 export type SyncState = 'off' | 'idle' | 'syncing' | 'offline' | 'error';
@@ -18,6 +19,8 @@ interface SyncStatus {
   problem: string | null;
   /** This device has changes or files that aren't on the server yet (closing the app would delay them). */
   unsent: boolean;
+  /** What the current round is doing ("Šifrujem a nahrávam fotky"), with progress when known. */
+  step: { text: string; done?: number; total?: number } | null;
 }
 
 export const useSync = create<SyncStatus>(() => ({
@@ -26,6 +29,7 @@ export const useSync = create<SyncStatus>(() => ({
   pendingUploads: 0,
   problem: null,
   unsent: false,
+  step: null,
 }));
 
 const EVERY_MS = 60_000;
@@ -48,10 +52,10 @@ async function round(): Promise<void> {
     useSync.setState({ state: 'offline' });
     return;
   }
-  useSync.setState({ state: 'syncing' });
+  useSync.setState({ state: 'syncing', step: { text: 'Načítavam členov' } });
   changedSinceStart = false;
   try {
-    await refreshProfiles();
+    await withTimeout(refreshProfiles(), 30_000, 'načítanie členov');
     const report = await engine.syncOnce();
     if (report.errors.length) console.warn('[sync]', report.errors);
     const failedPushes = report.errors.some((e) => e.startsWith('push ') || e.startsWith('trip '));
@@ -61,11 +65,16 @@ async function round(): Promise<void> {
       pendingUploads: report.pendingUploads,
       problem: report.errors[0] ?? null,
       unsent: changedSinceStart || report.pendingUploads > 0 || failedPushes,
+      step: null,
     });
     if (report.pulled) void engine.prefetchThumbs().catch(() => {});
   } catch (e) {
     console.warn('[sync] round failed', e);
-    useSync.setState({ state: online() ? 'error' : 'offline', problem: e instanceof Error ? e.message : String(e) });
+    useSync.setState({
+      state: online() ? 'error' : 'offline',
+      problem: e instanceof Error ? e.message : String(e),
+      step: null,
+    });
   }
 }
 
@@ -102,6 +111,7 @@ export function startSync(): void {
     newId: ctx.newId,
     clock: ctx.clock,
     log: (m, e) => console.warn('[sync]', m, e ?? ''),
+    onStep: (text, done, total) => useSync.setState({ step: { text, done, total } }),
   });
   const e = engine;
   ctx.setFetcher((key) => e.downloadFile(key));
@@ -141,5 +151,5 @@ export function stopSync(): void {
   stopListening = null;
   engine = null;
   getSyncContext().setFetcher(null);
-  useSync.setState({ state: 'off', pendingUploads: 0, problem: null, unsent: false });
+  useSync.setState({ state: 'off', pendingUploads: 0, problem: null, unsent: false, step: null });
 }

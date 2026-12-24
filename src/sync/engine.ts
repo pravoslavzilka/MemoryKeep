@@ -31,6 +31,7 @@ import {
   type LocalRecord,
 } from './kinds';
 import { TripTakenError, type RemoteRecordIn, type SyncRemote } from './remote';
+import { readBlobBytes, withTimeout } from './steps';
 
 /** Payload inside each encrypted record. */
 interface Payload {
@@ -52,6 +53,8 @@ export interface SyncDeps {
   newId: () => string;
   clock: () => string;
   log?: (message: string, error?: unknown) => void;
+  /** What the round is doing now, e.g. ("Nahrávam fotky", 3, 226). */
+  onStep?: (step: string, done?: number, total?: number) => void;
 }
 
 export interface SyncReport {
@@ -66,6 +69,8 @@ export interface SyncReport {
 /** Re-read this many versions before the cursor: another device's commit can land with a lower number. */
 const OVERLAP = 50;
 const PUSH_BATCH = 100;
+/** Uploaded photos are published in groups this big while a long upload runs. */
+const PUBLISH_EVERY = 20;
 
 const context = (tripId: string, kind: Kind, id: string) => `rec/${tripId}/${kind}/${id}`;
 
@@ -238,15 +243,20 @@ export function createSyncEngine(deps: SyncDeps) {
     const prev = await db.select().from(syncFiles).where(eq(syncFiles.storageKey, storageKey)).get();
     // Same upload can be reused if it never made it into a record; a changed variant gets a fresh file.
     if (prev?.uploadedAt && !pushedBefore) return { remoteKey: prev.remoteKey, fileKey: prev.fileKey, bytes: prev.bytes, mime: prev.mime };
-    const blob = await deps.files.get(storageKey);
+    const blob = await withTimeout(deps.files.get(storageKey), 30_000, 'otvorenie súboru v prehliadači');
     if (!blob) return null;
     const s = await getSodium();
     const remoteKey = `trips/${tripId}/${deps.newId()}`;
     const fileKey = await newKey();
-    const encrypted = await encryptFile(fileKey, new Uint8Array(await blob.arrayBuffer()), remoteKey);
-    const [link] = await remote.fileLinks([{ op: 'put', tripId, key: remoteKey, bytes: encrypted.length }]);
+    const encrypted = await encryptFile(fileKey, await readBlobBytes(blob), remoteKey);
+    const [link] = await withTimeout(
+      remote.fileLinks([{ op: 'put', tripId, key: remoteKey, bytes: encrypted.length }]),
+      30_000,
+      'odkaz na nahranie',
+    );
     if (!link || 'error' in link) throw new Error(`upload link: ${link && 'error' in link ? link.error : 'none'}`);
-    await remote.putFile(link.url, encrypted);
+    // At least 2 minutes; slow mobile uploads get about 1 minute per 5 MB.
+    await withTimeout(remote.putFile(link.url, encrypted), 120_000 + encrypted.length / 80, 'nahrávanie do úložiska');
     const f = {
       storageKey,
       tripId,
@@ -276,9 +286,12 @@ export function createSyncEngine(deps: SyncDeps) {
     if (!dirty.length) return;
     const s = await getSodium();
     const out: { rec: LocalRecord; remote: RemoteRecordIn }[] = [];
+    const files = dirty.filter((r) => r.kind === 'variant' && !r.deletedAt).length;
+    let fileNo = 0;
     for (const r of dirty.sort((a, b) => APPLY_ORDER.indexOf(a.kind) - APPLY_ORDER.indexOf(b.kind))) {
       const payload: Payload = { v: 1, row: r.row };
       if (r.kind === 'variant' && !r.deletedAt) {
+        deps.onStep?.('Šifrujem a nahrávam fotky', fileNo++, files);
         try {
           const file = await ensureUploaded(tripId, r, state.has(`${r.kind}:${r.id}`));
           if (!file) {
@@ -296,17 +309,24 @@ export function createSyncEngine(deps: SyncDeps) {
       }
       const blob = toB64(s, await sealJson(key, payload, context(tripId, r.kind, r.id)));
       out.push({ rec: r, remote: { tripId, kind: r.kind, id: r.id, blob, deletedAt: r.deletedAt } });
+      // Publish as we go, so a long upload shows up on other devices bit by bit.
+      if (out.length >= PUBLISH_EVERY) await flush();
     }
-    for (let i = 0; i < out.length; i += PUSH_BATCH) {
-      const batch = out.slice(i, i + PUSH_BATCH);
-      const results = await remote.upsertRecords(batch.map((b) => b.remote));
-      for (const [j, res] of results.entries()) {
-        const b = batch[j]!;
-        if (res.ok) {
-          await markSynced(tripId, b.rec.kind, b.rec.id, b.rec.updatedAt, res.version, res.ownerId);
-          report.pushed++;
-        } else {
-          report.errors.push(`push ${b.rec.kind}:${b.rec.id}: ${res.error}`);
+    await flush();
+
+    async function flush(): Promise<void> {
+      const batch = out.splice(0, out.length);
+      for (let i = 0; i < batch.length; i += PUSH_BATCH) {
+        const part = batch.slice(i, i + PUSH_BATCH);
+        const results = await withTimeout(remote.upsertRecords(part.map((b) => b.remote)), 60_000, 'odosielanie zmien');
+        for (const [j, res] of results.entries()) {
+          const b = part[j]!;
+          if (res.ok) {
+            await markSynced(tripId, b.rec.kind, b.rec.id, b.rec.updatedAt, res.version, res.ownerId);
+            report.pushed++;
+          } else {
+            report.errors.push(`push ${b.rec.kind}:${b.rec.id}: ${res.error}`);
+          }
         }
       }
     }
@@ -319,12 +339,15 @@ export function createSyncEngine(deps: SyncDeps) {
     async syncOnce(): Promise<SyncReport> {
       const report: SyncReport = { pulled: 0, pushed: 0, uploaded: 0, pendingUploads: 0, errors: [] };
       const topics = new Set<ChangeTopic>();
-      await loadKeys();
-      await createMissingTrips(report);
+      deps.onStep?.('Načítavam kľúče výletov');
+      await withTimeout(loadKeys(), 60_000, 'načítanie kľúčov');
+      deps.onStep?.('Zakladám nové výlety');
+      await withTimeout(createMissingTrips(report), 60_000, 'založenie výletov');
       for (const [tripId, key] of tripKeys) {
         try {
-          await pull(tripId, key, report, topics);
-          await shareKeys(tripId, key);
+          deps.onStep?.('Sťahujem zmeny');
+          await withTimeout(pull(tripId, key, report, topics), 600_000, 'sťahovanie zmien');
+          await withTimeout(shareKeys(tripId, key), 60_000, 'zdieľanie kľúčov');
           await push(tripId, key, report);
         } catch (e) {
           report.errors.push(`trip ${tripId}: ${String(e)}`);
