@@ -159,6 +159,17 @@ export default function Map(props: MapProps) {
     else map.once('load', apply);
   }, [points, lines, labels, pin]);
 
+  // Clustering can be switched off later (e.g. while one trip is shown up close on the home map).
+  const cluster = props.cluster ?? false;
+  const [initialCluster] = useState(cluster);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => void (map.getSource(SOURCE.points) as GeoJSONSource | undefined)?.setClusterOptions({ cluster });
+    if (loaded.current) apply();
+    else if (cluster !== initialCluster) map.once('load', apply);
+  }, [cluster, initialCluster]);
+
   // Re-fit when the viewport key changes (the constructor already applied the initial one).
   const vpKey = props.viewport?.key;
   const [initialKey] = useState(props.viewport?.key);
@@ -171,7 +182,11 @@ export default function Map(props: MapProps) {
     if (map.getContainer().clientWidth === 0) return; // hidden: the ResizeObserver fits when shown
     // The container may have just changed size (e.g. a mini map being enlarged): measure first.
     map.resize();
-    map.fitBounds(vp.bounds, { padding: vp.padding ?? 40, maxZoom: vp.maxZoom ?? 15, duration: 700 });
+    const opts = { padding: vp.padding ?? 40, maxZoom: vp.maxZoom ?? 15 };
+    const duration = vp.duration ?? 700;
+    const camera = vp.animation === 'fly' ? map.cameraForBounds(vp.bounds, opts) : undefined;
+    if (camera) map.flyTo({ ...camera, duration, curve: 1.6, essential: true });
+    else map.fitBounds(vp.bounds, { ...opts, duration });
   }, [vpKey]);
 
   return (

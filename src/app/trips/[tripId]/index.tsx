@@ -5,14 +5,15 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet, type SheetSnap } from '@/components/BottomSheet';
-import { clampPadding, Map, type MapLabel, type MapLine, type MapPoint } from '@/components/Map';
+import { clampPadding, Map } from '@/components/Map';
 import { Markdown } from '@/components/Markdown';
 import { SplitView } from '@/components/SplitView';
 import { DayCard } from '@/components/trips/DayCard';
 import { TripOverview } from '@/components/trips/TripOverview';
+import { buildTripMap, dayOfPin } from '@/components/trips/tripMap';
 import { Button, Chip, Empty, Icon, IconButton, SectionTitle } from '@/components/ui';
 import { formatMoment } from '@/domain/format';
-import { boundsOf, buildDayTracks, buildTimeline, filterTimeline } from '@/domain/timeline';
+import { boundsOf, buildTimeline, filterTimeline } from '@/domain/timeline';
 import type { Entry, ISODate, Media, UUID } from '@/domain/types';
 import { useMediaUrl } from '@/hooks/useMediaUrl';
 import { useMembers } from '@/hooks/useMembers';
@@ -77,40 +78,14 @@ export default function TripScreen() {
     for (const s of data?.songs ?? []) if (s.day) m.set(s.day, (m.get(s.day) ?? 0) + 1);
     return m;
   }, [data]);
-  const tracks = useMemo(() => buildDayTracks(days), [days]);
   const dayOf = useMemo(() => {
     const m = new globalThis.Map<string, number>();
     for (const d of days) for (const i of d.items) m.set(i.kind === 'media' ? i.media.id : i.entry.id, d.index);
     return m;
   }, [days]);
 
-  const { points, lines, labels } = useMemo(() => {
-    const points: MapPoint[] = [];
-    const lines: MapLine[] = [];
-    const labels: MapLabel[] = [];
-    for (const t of tracks) {
-      const color = dayColor(t.index);
-      const dim = focusedDay !== null && focusedDay !== t.day;
-      for (const p of t.points) points.push({ id: p.id, lat: p.location.lat, lon: p.location.lon, kind: p.kind, color, dim });
-      lines.push({ id: `line:${t.day}`, color, coords: t.points.map((p) => p.location), dim });
-      const first = t.points[0]!;
-      labels.push({ id: `label:${t.day}`, lat: first.location.lat, lon: first.location.lon, text: `Deň ${t.index + 1}`, color, dim });
-    }
-    // Geotagged but undated items still belong on the map.
-    for (const i of days.find((d) => d.day === null)?.items ?? []) {
-      const loc = i.kind === 'media' ? i.media.location : i.entry.location;
-      if (loc)
-        points.push({
-          id: i.kind === 'media' ? i.media.id : i.entry.id,
-          lat: loc.lat,
-          lon: loc.lon,
-          kind: i.kind,
-          color: '#868e96',
-          dim: focusedDay !== null,
-        });
-    }
-    return { points, lines, labels };
-  }, [tracks, days, focusedDay]);
+  // One pin per day at its centre, thin lines out to hikes, a dashed route between days.
+  const { hubs, points, lines } = useMemo(() => buildTripMap(days, focusedDay), [days, focusedDay]);
 
   const sheetTop = snap === 'full' ? height * 0.08 : snap === 'half' ? height * 0.48 : height - 170;
   const focusPoints = focusedDay ? points.filter((p) => !p.dim) : points;
@@ -187,7 +162,7 @@ export default function TripScreen() {
           songCount={d.day ? (songsOn.get(d.day) ?? 0) : 0}
           byId={byId}
           focused={d.day !== null && d.day === focusedDay}
-          onShowOnMap={d.day && tracks.some((t) => t.day === d.day) ? () => showOnMap(d.day) : undefined}
+          onShowOnMap={d.day && hubs.some((h) => h.day === d.day) ? () => showOnMap(d.day) : undefined}
           width={cardWidth}
         />
       ))}
@@ -219,10 +194,14 @@ export default function TripScreen() {
         style={StyleSheet.absoluteFill}
         points={points}
         lines={lines}
-        labels={labels}
-        cluster
         viewport={viewport}
-        onPointPress={setSelected}
+        onPointPress={(id) => {
+          const day = dayOfPin(id);
+          if (!day) return setSelected(id);
+          // First tap on a day pin zooms to the day; a second one opens it.
+          if (day === focusedDay) router.push({ pathname: '/trips/[tripId]/days/[day]', params: { tripId, day } });
+          else showOnMap(day);
+        }}
       />
       {points.length === 0 && data.media.length > 0 ? (
         <View style={[styles.hint, { top: wide ? 16 : insets.top + 64 }]} pointerEvents="none">

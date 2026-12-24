@@ -38,7 +38,8 @@ export default function Map(props: MapProps) {
     fittedKey.current = viewport.key;
     camera.current?.fitBounds(viewport.bounds, {
       padding: viewport.padding ?? { top: 40, bottom: 40, left: 40, right: 40 },
-      duration: 700,
+      duration: viewport.duration ?? 700,
+      easing: viewport.animation === 'fly' ? 'fly' : 'ease',
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewport?.key]);

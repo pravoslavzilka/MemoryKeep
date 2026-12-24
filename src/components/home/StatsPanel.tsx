@@ -6,10 +6,10 @@ import { formatDayLong, plural, pluralForm } from '@/domain/format';
 import type { MemberStat, Overview } from '@/domain/stats';
 import type { Person, UUID } from '@/domain/types';
 import type { TripSummary } from '@/repos';
-import { colors, fonts, radius, shadow } from '@/theme';
+import { colors, fonts, radius } from '@/theme';
 
 import { Avatar } from '../members/Avatar';
-import { Icon, SectionTitle, type IconName } from '../ui';
+import { Icon, type IconName } from '../ui';
 
 const fmtInt = (n: number) => Math.round(n).toLocaleString('en-US').replace(/,/g, ' ');
 
@@ -56,7 +56,7 @@ export function StatsPanel({
 
       {top ? (
         <View style={styles.star}>
-          <Avatar person={byId.get(top.personId)} size={46} />
+          <Avatar person={byId.get(top.personId)} size={34} />
           <View style={{ flex: 1 }}>
             <Text style={styles.starLabel}>NAJAKTÍVNEJŠÍ ČLEN</Text>
             <Text style={styles.starName}>{byId.get(top.personId)!.name}</Text>
@@ -68,7 +68,7 @@ export function StatsPanel({
 
       {ranked.length > 1 ? (
         <View style={styles.card}>
-          <SectionTitle>Členovia</SectionTitle>
+          <Text style={styles.cardTitle}>Členovia</Text>
           {ranked.map((m, i) => (
             <View key={m.personId} style={styles.member}>
               <Text style={styles.rank}>{i + 1}</Text>
@@ -91,7 +91,7 @@ export function StatsPanel({
       ) : null}
 
       <View style={styles.card}>
-        <SectionTitle>Zaujímavosti</SectionTitle>
+        <Text style={styles.cardTitle}>Zaujímavosti</Text>
         {o.mostTravelled && byId.has(o.mostTravelled.personId) ? (
           <Highlight
             icon="airplane-outline"
@@ -158,7 +158,7 @@ function memberLine(m: MemberStat): string {
 function Big({ icon, value, label }: { icon: IconName; value: string; label: string }) {
   return (
     <View style={styles.big}>
-      <Icon name={icon} size={18} color={colors.accent} />
+      <Icon name={icon} size={15} color={colors.accent} />
       <Text style={styles.bigValue}>{value}</Text>
       <Text style={styles.bigLabel}>{label}</Text>
     </View>
@@ -181,50 +181,41 @@ function Highlight({ icon, label, value, onPress }: { icon: IconName; label: str
 }
 
 const styles = StyleSheet.create({
-  root: { gap: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  root: { gap: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   big: {
     flexGrow: 1,
-    flexBasis: 110,
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    padding: 12,
-    gap: 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    ...shadow,
+    flexBasis: 92,
+    backgroundColor: colors.paper,
+    borderRadius: radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 0,
   },
-  bigValue: { fontSize: 28, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
-  bigLabel: { fontSize: 14, color: colors.muted },
+  bigValue: { fontSize: 19, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
+  bigLabel: { fontSize: 12, color: colors.muted },
   star: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
+    gap: 10,
+    padding: 10,
     borderRadius: radius.md,
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
     borderColor: '#f3c9ad',
   },
-  starLabel: { fontSize: 13, fontWeight: '800', color: colors.accent, letterSpacing: 0.6 },
-  starName: { fontSize: 24, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
-  trophy: { fontSize: 32 },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    padding: 16,
-    gap: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    ...shadow,
-  },
+  starLabel: { fontSize: 11, fontWeight: '800', color: colors.accent, letterSpacing: 0.6 },
+  starName: { fontSize: 18, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
+  trophy: { fontSize: 24 },
+  card: { backgroundColor: colors.paper, borderRadius: radius.md, padding: 12, gap: 10 },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
   member: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rank: { width: 16, fontWeight: '800', color: colors.muted, textAlign: 'center' },
   memberName: { fontWeight: '700', color: colors.text },
   barTrack: { height: 6, borderRadius: 3, backgroundColor: colors.paper, overflow: 'hidden' },
   bar: { height: 6, borderRadius: 3 },
-  small: { fontSize: 14, color: colors.muted },
+  small: { fontSize: 13, color: colors.muted },
   highlight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  hlLabel: { fontSize: 14, color: colors.muted },
-  hlValue: { fontSize: 16, fontWeight: '600', color: colors.text },
+  hlLabel: { fontSize: 13, color: colors.muted },
+  hlValue: { fontSize: 15, fontWeight: '600', color: colors.text },
 });

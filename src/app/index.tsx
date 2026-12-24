@@ -10,13 +10,14 @@ import { StatsPanel } from '@/components/home/StatsPanel';
 import { clampPadding, Map, type MapPoint, type MapViewport } from '@/components/Map';
 import { MemberChip } from '@/components/members/Avatar';
 import { TripCard } from '@/components/trips/TripCard';
+import { buildTripMap, dayOfPin } from '@/components/trips/tripMap';
 import { Button, Chip, Empty, Icon, IconButton, SectionTitle } from '@/components/ui';
 import { HOME_BOUNDS, HOME_NAME, HOME_POINT } from '@/config';
 import { matchesFilter, tripYears } from '@/domain/filters';
 import { plural } from '@/domain/format';
 import { padBounds, searchTrips } from '@/domain/search';
 import { computeOverview, type Contribution } from '@/domain/stats';
-import { boundsOf } from '@/domain/timeline';
+import { boundsOf, buildTimeline } from '@/domain/timeline';
 import type { Person, UUID } from '@/domain/types';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useMembers } from '@/hooks/useMembers';
@@ -41,7 +42,7 @@ export default function HomeMap() {
   const wide = width >= WIDE;
   const [snap, setSnap] = useState<SheetSnap>('half');
   const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<'trips' | 'stats'>('trips');
+  const [statsOpen, setStatsOpen] = useState(false);
   const [mapMode, setMapMode] = useState<{ mode: MapMode; n: number }>({ mode: 'home', n: 0 });
   const [query, setQuery] = useState('');
   const [placeId, setPlaceId] = useState<string | null>(null);
@@ -145,24 +146,38 @@ export default function HomeMap() {
     return filtered.filter((s) => ids.has(s.trip.id));
   }, [searching, filtered, placeTrips, textMatches]);
 
+  // A tapped trip is shown up close: its days, photos and hikes instead of its single pin.
+  const { data: closeUp } = useRepoQuery(
+    async ({ mediaRepo, entriesRepo }) => {
+      if (!selected) return null;
+      const [media, entries] = await Promise.all([mediaRepo.listByTrip(selected), entriesRepo.listByTrip(selected)]);
+      return buildTripMap(buildTimeline(media, entries));
+    },
+    [selected],
+    { tripId: selected ?? undefined, topics: ['media', 'entries'] },
+  );
+  const closeUpPoints = selected && closeUp?.points.length ? closeUp.points : null;
+
   const points: MapPoint[] = useMemo(
     () =>
       shown.flatMap((s) =>
-        s.center
-          ? [
-              {
-                id: s.trip.id,
-                lat: s.center.lat,
-                lon: s.center.lon,
-                kind: 'trip' as const,
-                color: TRIP_PIN,
-                title: s.trip.title,
-                icon: s.trip.icon,
-              },
-            ]
-          : [],
+        closeUpPoints && s.trip.id === selected
+          ? closeUpPoints
+          : s.center
+            ? [
+                {
+                  id: s.trip.id,
+                  lat: s.center.lat,
+                  lon: s.center.lon,
+                  kind: 'trip' as const,
+                  color: TRIP_PIN,
+                  title: s.trip.title,
+                  icon: s.trip.icon,
+                },
+              ]
+            : [],
       ),
-    [shown],
+    [shown, closeUpPoints, selected],
   );
 
   const sheetTop = snap === 'full' ? height * 0.08 : snap === 'half' ? height * 0.48 : height - 150;
@@ -174,8 +189,21 @@ export default function HomeMap() {
     return b ? { bounds: padBounds(b, 20), key, maxZoom: 9, padding } : undefined;
   };
   const homeViewport: MapViewport = { bounds: HOME_BOUNDS, key: `home:${mapMode.n}`, maxZoom: 9, padding };
-  const viewport: MapViewport | undefined =
-    searching && selectedPlace
+  const selectedSummary = selected ? shown.find((s) => s.trip.id === selected) : undefined;
+  const closeUpViewport: MapViewport | undefined = selectedSummary?.bounds
+    ? {
+        bounds: selectedSummary.bounds,
+        key: `trip:${selectedSummary.trip.id}`,
+        maxZoom: 13,
+        animation: 'fly',
+        duration: 2200,
+        // Leave room for the trip card shown under the close-up.
+        padding: { ...padding, bottom: padding.bottom + (wide ? 150 : 140) },
+      }
+    : undefined;
+  const viewport: MapViewport | undefined = closeUpViewport
+    ? closeUpViewport
+    : searching && selectedPlace
       ? { bounds: selectedPlace.bounds, key: `place:${placeKey}`, maxZoom: 13, padding }
       : searching
         ? fitPoints(`text:${points.map((p) => p.id).join(',')}`)
@@ -185,7 +213,6 @@ export default function HomeMap() {
             ? (fitPoints(`all:${mapMode.n}`) ?? homeViewport)
             : homeViewport;
 
-  const selectedSummary = selected ? shown.find((s) => s.trip.id === selected) : undefined;
   const open = (id: string) => router.push({ pathname: '/trips/[tripId]', params: { tripId: id } });
   const recent = filtered.slice(0, RECENT); // newest first (repository order)
 
@@ -235,7 +262,27 @@ export default function HomeMap() {
       ) : null}
     </View>
   );
-  const stats = overview ? <StatsPanel overview={overview} summaries={summaries} byId={byId} onOpenTrip={open} /> : null;
+  // Stats stay folded into one line until opened.
+  const stats =
+    overview && summaries.length > 0 ? (
+      <View style={styles.statsBox}>
+        <Pressable
+          onPress={() => setStatsOpen((o) => !o)}
+          style={styles.statsHead}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: statsOpen }}
+          accessibilityLabel="Štatistiky"
+        >
+          <Icon name="stats-chart-outline" size={18} color={colors.accent} />
+          <Text style={styles.statsTitle}>Štatistiky</Text>
+          <Text style={styles.statsSummary} numberOfLines={1}>
+            {[plural(overview.trips, 'trip'), plural(overview.days, 'day'), plural(overview.photos + overview.videos, 'photo')].join(' · ')}
+          </Text>
+          <Icon name={statsOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+        </Pressable>
+        {statsOpen ? <StatsPanel overview={overview} summaries={summaries} byId={byId} onOpenTrip={open} /> : null}
+      </View>
+    ) : null;
 
   const whoAreYou =
     members.length > 0 && !meId ? (
@@ -325,7 +372,21 @@ export default function HomeMap() {
 
   const mapLayer = (
     <View style={{ flex: 1 }}>
-      <Map style={StyleSheet.absoluteFill} points={points} cluster viewport={viewport} onPointPress={setSelected} />
+      <Map
+        style={StyleSheet.absoluteFill}
+        points={points}
+        lines={closeUpPoints ? closeUp?.lines : undefined}
+        cluster={!closeUpPoints}
+        viewport={viewport}
+        onPointPress={(id) => {
+          if (shown.some((s) => s.trip.id === id)) return setSelected(id);
+          if (!selected) return;
+          // Inside the close-up: a day pin opens the day, a photo or note its trip.
+          const day = dayOfPin(id);
+          if (day) router.push({ pathname: '/trips/[tripId]/days/[day]', params: { tripId: selected, day } });
+          else open(selected);
+        }}
+      />
       {!searching ? (
         <View style={[styles.mapButtons, { top: wide ? 16 : insets.top + 116 }]}>
           <IconButton
@@ -397,13 +458,7 @@ export default function HomeMap() {
                       Posledné výlety
                     </SectionTitle>
                     {tripsList}
-                    {stats ? (
-                      <>
-                        <View style={{ height: 8 }} />
-                        <SectionTitle icon="stats-chart-outline">Štatistiky</SectionTitle>
-                        {stats}
-                      </>
-                    ) : null}
+                    {stats}
                   </>
                 )}
               </ScrollView>
@@ -438,12 +493,6 @@ export default function HomeMap() {
               <Text style={styles.sheetTitle}>{title}</Text>
               <Button title="Nový výlet" icon="add" variant="primary" small onPress={() => router.push('/trips/new')} />
             </View>
-            {!searching ? (
-              <View style={styles.tabs}>
-                <Chip label="Posledné výlety" active={tab === 'trips'} onPress={() => setTab('trips')} />
-                <Chip label="Štatistiky" active={tab === 'stats'} onPress={() => setTab('stats')} />
-              </View>
-            ) : null}
           </View>
         }
       >
@@ -453,7 +502,8 @@ export default function HomeMap() {
           ) : (
             <View style={{ gap: 12 }}>
               {whoAreYou}
-              {tab === 'trips' ? tripsList : stats}
+              {tripsList}
+              {stats}
             </View>
           )}
         </ScrollView>
@@ -498,7 +548,17 @@ const styles = StyleSheet.create({
   sheetHeader: { paddingHorizontal: 16, paddingBottom: 10, gap: 10 },
   sheetTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sheetTitle: { fontSize: 24, fontWeight: '700', color: colors.text, flexShrink: 1, fontFamily: fonts.serif },
-  tabs: { flexDirection: 'row', gap: 8 },
+  statsBox: {
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: 12,
+    gap: 12,
+  },
+  statsHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statsTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+  statsSummary: { flex: 1, fontSize: 14, color: colors.muted },
   sheetBody: { paddingHorizontal: 14, gap: 12 },
   list: { gap: 12 },
   galleryBtn: {

@@ -17,19 +17,25 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`.
 ## What's in v0
 
 - **Home**: map centred on Slovakia (button to show all trips), one pin per trip with its icon.
-  On wide screens a resizable side panel holds search, year/member filters, **Recent trips**, a
-  **Trips gallery** button and **Statistics**; on phones the same content is a pull-up sheet.
+  Tapping a pin **flies in** to the trip and shows its days and hikes, with the trip card below
+  ("Zavrieť" flies back out). On wide screens a resizable side panel holds search, year/member
+  filters, **Recent trips**, a **Trips gallery** button and a folded **Statistics** row (tap to
+  open); on phones the same content is a pull-up sheet.
   Search finds **places** (online geocoder, see below) and runs a **full-text** search over titles,
   locations, descriptions, facts, notes, captions, songs and member names (accents ignored).
 - **Trips gallery**: every trip as a card (cover, a strip of preview photos, location, dates,
   members, who added what), grouped by year.
 - **Members**: add/rename/recolour/remove; pick who "you" are on this device.
-- **Trip**: map zooms to the trip, pins coloured per day. Next to it (drag the divider to resize) or
-  in a pull-up sheet on phones: the trip overview (cover, title, location, dates, description,
-  facts, who was there, added by, soundtrack), a "Photos by" filter, then one **card per day** with a
-  few preview photos, who took them, and how many notes and songs.
+- **Trip**: map zooms to the trip and shows **one numbered pin per day** at the day's centre, thin
+  lines out to excursions such as hikes, and a dashed route from day to day (see *Day centres*
+  below). Tap a day pin to zoom to that day, tap it again to open the day. Next to the map (drag
+  the divider to resize) or in a pull-up sheet on phones: the trip overview (cover, title,
+  location, dates, description, facts, a row of member faces and a song count that open on tap
+  to show who was there, who added what and the soundtrack), a "Photos by" filter, then one
+  **card per day** with a few preview photos, who took them, and how many notes and songs.
 - **Day screen**: a Notion-style **cover photo** (change it from the day's photos, or "Day cover"
-  in the viewer), then mostly the photo gallery, with the day's notes, songs and a small map.
+  in the viewer), then mostly the photo gallery, with the day's notes, songs and a small map
+  (tap it to enlarge; Esc or the button shrinks it).
 - **Notes**: open as a card (text, attached photos, songs, place on a small map) with "Edit note".
   The editor has calendar date/time pickers, a time-zone picker, author, place, photos and **songs**.
 - **Songs**: what you listened to (title, artist, optional link), per day or per note.
@@ -80,6 +86,15 @@ photos, rounded to about 1 km, to the same service to get a place name (`REVERSE
 and `Map.tsx` (MapLibre Native); layer styles are shared in `layers.ts`. The style URL is
 `MAP_STYLE_URL` in `src/config.ts`. On web, MapLibre's worker is served from `public/`
 (copied there by `npm install`'s postinstall step).
+
+**Day centres** (`src/domain/hubs.ts`): each day's centre is a weighted mean of its geotagged
+photos and notes. A place weighs as much as the time spent around it (half the gap to the
+previous and next photo, each gap up to 3 h), and the first and last place of the day get 3 extra
+hours as the likely place you slept. The mean is refined so far-away places pull less, which keeps
+it at the town or hut rather than halfway up a hike. Runs of consecutive places farther than
+1 km (and than twice the spread of the day's closest places) are drawn as excursions branching off
+the centre. `src/components/trips/tripMap.ts` turns this into map pins and lines for the trip
+page, the day page and the home close-up.
 
 ### Web notes
 - The database lives in the browser's OPFS and survives reloads. Only **one tab** can have

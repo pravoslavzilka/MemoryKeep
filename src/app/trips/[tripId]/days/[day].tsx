@@ -1,18 +1,19 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Map, type MapLine, type MapPoint } from '@/components/Map';
+import { Map } from '@/components/Map';
 import { Markdown } from '@/components/Markdown';
 import { MediaThumb } from '@/components/MediaThumb';
 import { MediaTile } from '@/components/MediaTile';
 import { Avatar, MemberChip } from '@/components/members/Avatar';
 import { SongList } from '@/components/trips/SongList';
+import { buildTripMap, dayOfPin } from '@/components/trips/tripMap';
 import { Button, Chip, Empty, Icon, IconButton, Input, SectionTitle } from '@/components/ui';
 import { formatDayLong, plural } from '@/domain/format';
 import { localTime } from '@/domain/time';
-import { boundsOf, buildDayTracks, buildTimeline, filterTimeline } from '@/domain/timeline';
+import { boundsOf, buildTimeline, filterTimeline } from '@/domain/timeline';
 import type { Entry, Media, Person, UUID } from '@/domain/types';
 import { useMembers } from '@/hooks/useMembers';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
@@ -32,6 +33,12 @@ export default function DayScreen() {
   const wide = width >= WIDE;
   const [byPerson, setByPerson] = useState<UUID | null>(null);
   const [mapBig, setMapBig] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !mapBig) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMapBig(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mapBig]);
   const [choosingCover, setChoosingCover] = useState(false);
   const { members, meId, byId } = useMembers();
 
@@ -61,15 +68,8 @@ export default function DayScreen() {
   }, [fullDay, byPerson]);
 
   const color = dayColor(fullDay?.index ?? 0);
-  const { points, lines } = useMemo(() => {
-    const points: MapPoint[] = [];
-    const lines: MapLine[] = [];
-    for (const t of buildDayTracks(thisDay ? [thisDay] : [])) {
-      for (const p of t.points) points.push({ id: p.id, lat: p.location.lat, lon: p.location.lon, kind: p.kind, color });
-      lines.push({ id: `line:${t.day}`, color, coords: t.points.map((p) => p.location) });
-    }
-    return { points, lines };
-  }, [thisDay, color]);
+  // The day's centre with its photos and thin lines out to hikes (as on the trip map).
+  const { points, lines } = useMemo(() => buildTripMap(thisDay ? [thisDay] : []), [thisDay]);
   const bounds = boundsOf(points.map((p) => ({ lat: p.lat, lon: p.lon })));
 
   // Who took the day's photos, most first.
@@ -122,6 +122,7 @@ export default function DayScreen() {
           : undefined
       }
       onPointPress={(id) => {
+        if (dayOfPin(id)) return;
         if (data.media.some((m) => m.id === id)) openMedia(id);
         else router.push({ pathname: '/trips/[tripId]/notes/[entryId]', params: { tripId, entryId: id } });
       }}
@@ -274,7 +275,25 @@ export default function DayScreen() {
           <View style={[styles.columns, { maxWidth: MAX_PAGE }]}>
             <View style={{ flex: 1 }}>{gallery}</View>
             <View style={{ width: SIDE, gap: 24 }}>
-              {bounds ? <View style={styles.mapCard}>{map}</View> : null}
+              {bounds ? (
+                <View style={styles.mapCard}>
+                  {mapBig ? null : (
+                    <>
+                      {map}
+                      <Pressable
+                        style={StyleSheet.absoluteFill}
+                        onPress={() => setMapBig(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Zväčšiť mapu"
+                      />
+                      <View style={styles.expandHint} pointerEvents="none">
+                        <Icon name="expand-outline" size={16} color={colors.text} />
+                        <Text style={styles.expandText}>Zväčšiť</Text>
+                      </View>
+                    </>
+                  )}
+                </View>
+              ) : null}
               {notes}
               {songs}
             </View>
@@ -298,17 +317,34 @@ export default function DayScreen() {
         >
           {map}
           {!mapBig ? (
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              onPress={() => setMapBig(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Zväčšiť mapu"
-            />
+            <>
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                onPress={() => setMapBig(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Zväčšiť mapu"
+              />
+              <View style={[styles.expandHint, styles.expandHintSmall]} pointerEvents="none">
+                <Icon name="expand-outline" size={15} color={colors.text} />
+              </View>
+            </>
           ) : (
             <View style={styles.miniClose}>
               <IconButton icon="contract-outline" label="Zmenšiť mapu" onPress={() => setMapBig(false)} />
             </View>
           )}
+        </View>
+      ) : null}
+
+      {wide && bounds && mapBig ? (
+        <View style={styles.bigBack}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMapBig(false)} accessibilityLabel="Zmenšiť mapu" />
+          <View style={[styles.bigMap, { top: insets.top + 32, bottom: insets.bottom + 32, maxWidth: MAX_PAGE }]}>
+            {map}
+            <View style={styles.miniClose}>
+              <IconButton icon="contract-outline" label="Zmenšiť mapu" onPress={() => setMapBig(false)} />
+            </View>
+          </View>
         </View>
       ) : null}
 
@@ -508,6 +544,33 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   miniClose: { position: 'absolute', right: 8, top: 8 },
+  expandHint: {
+    position: 'absolute',
+    right: 10,
+    top: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,250,242,0.94)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+  },
+  expandHintSmall: { right: 6, top: 6, paddingHorizontal: 6 },
+  expandText: { fontSize: 14, fontWeight: '600', color: colors.text },
+  bigBack: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.overlay, alignItems: 'center' },
+  bigMap: {
+    position: 'absolute',
+    left: 32,
+    right: 32,
+    marginHorizontal: 'auto',
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    borderWidth: 3,
+    borderColor: colors.card,
+    backgroundColor: colors.paper,
+    ...shadow,
+  },
   muted: { color: colors.muted, fontSize: 15 },
   songsCard: {
     backgroundColor: colors.card,

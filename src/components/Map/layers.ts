@@ -10,18 +10,36 @@ type NoSource<T> = Omit<T, 'source'>;
 
 const fade = (on: number, off: number) => ['case', ['==', ['get', 'dim'], 1], off, on] as unknown as number;
 
+const isRoute = ['==', ['get', 'style'], 'route'];
+const isBranch = ['==', ['get', 'style'], 'branch'];
+
 export const lineLayers: NoSource<LineLayerSpecification>[] = [
+  // Between days: a dashed line from one day pin to the next.
+  {
+    id: 'mk-route',
+    type: 'line',
+    filter: isRoute as never,
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: {
+      'line-color': ['get', 'color'],
+      'line-width': 3,
+      'line-dasharray': [1.5, 2],
+      'line-opacity': fade(0.75, 0.2),
+    },
+  },
   {
     id: 'mk-lines-casing',
     type: 'line',
+    filter: ['!', isRoute] as never,
     layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': fade(0.9, 0.2) },
+    paint: { 'line-color': '#ffffff', 'line-width': ['case', isBranch, 4.5, 6] as never, 'line-opacity': fade(0.9, 0.2) },
   },
   {
     id: 'mk-lines',
     type: 'line',
+    filter: ['!', isRoute] as never,
     layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-opacity': fade(0.95, 0.2) },
+    paint: { 'line-color': ['get', 'color'], 'line-width': ['case', isBranch, 2, 3] as never, 'line-opacity': fade(0.95, 0.2) },
   },
 ];
 
@@ -67,7 +85,7 @@ export const pointLayers: NoSource<CircleLayerSpecification | SymbolLayerSpecifi
     filter: ['all', notCluster, ['==', ['get', 'kind'], 'media']] as never,
     paint: {
       'circle-color': ['get', 'color'] as never,
-      'circle-radius': 6,
+      'circle-radius': 5,
       'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 2,
       'circle-opacity': fade(1, 0.3),
@@ -80,12 +98,39 @@ export const pointLayers: NoSource<CircleLayerSpecification | SymbolLayerSpecifi
     filter: ['all', notCluster, ['==', ['get', 'kind'], 'entry']] as never,
     paint: {
       'circle-color': '#ffffff',
-      'circle-radius': 8,
+      'circle-radius': 7,
       'circle-stroke-color': ['get', 'color'] as never,
-      'circle-stroke-width': 4,
+      'circle-stroke-width': 3,
       'circle-opacity': fade(1, 0.3),
       'circle-stroke-opacity': fade(1, 0.3),
     },
+  },
+  // A day's centre: a large disc in the day's colour with its number.
+  {
+    id: 'mk-days',
+    type: 'circle',
+    filter: ['all', notCluster, ['==', ['get', 'kind'], 'day']] as never,
+    paint: {
+      'circle-color': ['get', 'color'] as never,
+      'circle-radius': 15,
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 3,
+      'circle-opacity': fade(1, 0.35),
+      'circle-stroke-opacity': fade(1, 0.35),
+    },
+  },
+  {
+    id: 'mk-day-numbers',
+    type: 'symbol',
+    filter: ['all', notCluster, ['==', ['get', 'kind'], 'day']] as never,
+    layout: {
+      'text-field': ['get', 'title'] as never,
+      'text-font': MAP_FONT_BOLD,
+      'text-size': 15,
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+    },
+    paint: { 'text-color': '#ffffff', 'text-opacity': fade(1, 0.5) },
   },
   {
     id: 'mk-trips',
@@ -159,5 +204,13 @@ export const pinLayers: NoSource<CircleLayerSpecification>[] = [
 ];
 
 /** Layers that respond to taps on individual points. */
-export const PRESSABLE_POINT_LAYERS = ['mk-media', 'mk-entries', 'mk-trips', 'mk-trip-titles', TRIP_ICON_LAYER];
+export const PRESSABLE_POINT_LAYERS = [
+  'mk-days',
+  'mk-day-numbers',
+  'mk-media',
+  'mk-entries',
+  'mk-trips',
+  'mk-trip-titles',
+  TRIP_ICON_LAYER,
+];
 export const CLUSTER_LAYER = 'mk-clusters';

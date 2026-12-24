@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { formatDateRange, plural } from '@/domain/format';
 import type { Contribution } from '@/domain/stats';
@@ -12,6 +13,8 @@ import { Avatar, MemberChip } from '../members/Avatar';
 import { Button, Chip, Icon } from '../ui';
 import { ImportBanner } from './ImportBanner';
 import { SongList } from './SongList';
+
+const MAX_FACES = 6;
 
 /** The top of a trip: cover, title, dates, place, who was there, description, facts, soundtrack. */
 export function TripOverview({
@@ -54,6 +57,9 @@ export function TripOverview({
     .filter((c) => byId.has(c.personId))
     .sort((a, b) => b.photos + b.videos + b.notes + b.places + b.songs - (a.photos + a.videos + a.notes + a.places + a.songs));
   const tripId = trip.id;
+  const [open, setOpen] = useState<'people' | 'songs' | null>(null);
+  // Everyone who was there, then anyone else who added something.
+  const faces = [...people, ...contributors.flatMap((c) => (people.some((p) => p.id === c.personId) ? [] : [byId.get(c.personId)!]))];
 
   return (
     <View style={styles.root}>
@@ -145,7 +151,49 @@ export function TripOverview({
         </View>
       ) : null}
 
-      {people.length || contributors.length ? (
+      {/* Who and what music, folded: a row of faces and a song count; tap to see more. */}
+      {faces.length || songs.length ? (
+        <View style={styles.pills}>
+          {faces.length ? (
+            <Pressable
+              onPress={() => setOpen(open === 'people' ? null : 'people')}
+              style={[styles.pill, open === 'people' && styles.pillOpen]}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open === 'people' }}
+              accessibilityLabel={`Kto tam bol a kto čo pridal: ${faces.map((p) => p.name).join(', ')}`}
+            >
+              <View style={styles.faces}>
+                {faces.slice(0, MAX_FACES).map((p, i) => (
+                  <View key={p.id} style={[styles.face, i > 0 && { marginLeft: -10 }, { zIndex: MAX_FACES - i }]}>
+                    <Avatar person={p} size={32} />
+                  </View>
+                ))}
+                {faces.length > MAX_FACES ? (
+                  <View style={[styles.face, styles.more, { marginLeft: -10 }]}>
+                    <Text style={styles.moreText}>+{faces.length - MAX_FACES}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Icon name={open === 'people' ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
+            </Pressable>
+          ) : null}
+          {songs.length ? (
+            <Pressable
+              onPress={() => setOpen(open === 'songs' ? null : 'songs')}
+              style={[styles.pill, styles.songPill, open === 'songs' && styles.pillOpen]}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open === 'songs' }}
+              accessibilityLabel={`Čo sme počúvali: ${plural(songs.length, 'song')}`}
+            >
+              <Icon name="musical-notes" size={17} color={colors.accent} />
+              <Text style={styles.pillText}>{plural(songs.length, 'song')}</Text>
+              <Icon name={open === 'songs' ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {open === 'people' && faces.length ? (
         <View style={styles.paper}>
           {people.length ? (
             <View style={{ gap: 8 }}>
@@ -186,13 +234,10 @@ export function TripOverview({
         </View>
       ) : null}
 
-      {songs.length ? (
+      {open === 'songs' && songs.length ? (
         <View style={styles.paper}>
-          <View style={styles.line}>
-            <Icon name="musical-notes" size={18} color={colors.accent} />
-            <Text style={styles.boxTitle}>Čo sme počúvali</Text>
-          </View>
-          <SongList songs={songs} byId={byId} showDay limit={5} />
+          <Text style={styles.boxTitle}>Čo sme počúvali</Text>
+          <SongList songs={songs} byId={byId} showDay />
         </View>
       ) : null}
 
@@ -269,5 +314,25 @@ const styles = StyleSheet.create({
   personName: { fontWeight: '700', color: colors.text, fontSize: 16 },
   contribution: { fontSize: 15, color: colors.muted, flex: 1 },
   filters: { gap: 8, alignItems: 'center' },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 4,
+    paddingRight: 10,
+    paddingVertical: 4,
+    borderRadius: 22,
+    backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  pillOpen: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  songPill: { paddingLeft: 12, paddingVertical: 9 },
+  pillText: { fontSize: 15, fontWeight: '700', color: colors.text },
+  faces: { flexDirection: 'row', alignItems: 'center' },
+  face: { borderRadius: 18, borderWidth: 2, borderColor: colors.card },
+  more: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.chip },
+  moreText: { fontSize: 13, fontWeight: '700', color: colors.text },
   filterLabel: { fontSize: 15, fontWeight: '700', color: colors.muted, marginRight: 2 },
 });

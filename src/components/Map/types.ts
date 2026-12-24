@@ -8,8 +8,8 @@ export interface MapPoint {
   id: string;
   lat: number;
   lon: number;
-  /** 'media' = filled dot, 'entry' = ring, 'trip' = large dot with title. */
-  kind: 'media' | 'entry' | 'trip';
+  /** 'media' = filled dot, 'entry' = ring, 'trip' = large dot with title, 'day' = numbered day pin (title = the number). */
+  kind: 'media' | 'entry' | 'trip' | 'day';
   color: string;
   /** Shown next to trip markers. */
   title?: string;
@@ -24,6 +24,8 @@ export interface MapLine {
   color: string;
   coords: GeoPoint[];
   dim?: boolean;
+  /** 'track' (default) = the way through a day; 'branch' = thin excursion from a day pin; 'route' = dashed line between days. */
+  style?: 'track' | 'branch' | 'route';
 }
 
 /** Text placed on the map (e.g. "Day 2" at the first place of the day). */
@@ -42,6 +44,10 @@ export interface MapViewport {
   maxZoom?: number;
   /** Change the key to re-fit the camera to `bounds`. */
   key: string;
+  /** 'fly' zooms out and back in along a curve (a close-up), else a plain ease. */
+  animation?: 'fly' | 'ease';
+  /** Animation length in ms (default 700). */
+  duration?: number;
 }
 
 export interface MapProps {

@@ -2,6 +2,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { media, people, tripPeople, trips } from '../db/schema';
 import { centroid } from '../domain/geo';
+import { boundsOf } from '../domain/timeline';
 import type { GeoPoint, ISODate, ISOInstant, Trip, TripFact, UUID } from '../domain/types';
 import { NotFoundError, ValidationError, type RepoContext } from './context';
 import { normDate, normIcon } from './validate';
@@ -29,6 +30,8 @@ export interface TripSummary {
   previewMediaIds: UUID[];
   /** Centre of all geotagged media, for the all-trips map. */
   center: GeoPoint | null;
+  /** [west, south, east, north] of all geotagged media, for zooming in on the trip. */
+  bounds: [number, number, number, number] | null;
   firstTakenAt: ISOInstant | null;
   lastTakenAt: ISOInstant | null;
   personIds: UUID[];
@@ -169,6 +172,7 @@ export function createTripsRepo(ctx: RepoContext) {
             PREVIEWS,
           ),
           center: centroid(pointsBy.get(trip.id) ?? []),
+          bounds: boundsOf(pointsBy.get(trip.id) ?? []),
           firstTakenAt: s?.first ?? null,
           lastTakenAt: s?.last ?? null,
           personIds: peopleBy.get(trip.id) ?? [],

@@ -23,7 +23,7 @@ export function linesToGeoJSON(lines: MapLine[]): FC {
       .map((l) => ({
         type: 'Feature',
         geometry: { type: 'LineString', coordinates: l.coords.map((c) => [c.lon, c.lat]) },
-        properties: { id: l.id, color: l.color, dim: l.dim ? 1 : 0 },
+        properties: { id: l.id, color: l.color, dim: l.dim ? 1 : 0, style: l.style ?? 'track' },
       })),
   };
 }
