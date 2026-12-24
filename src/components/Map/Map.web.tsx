@@ -10,7 +10,11 @@ import { MAP_STYLE_URL } from '@/config';
 
 import { labelsToGeoJSON, linesToGeoJSON, pinToGeoJSON, pointsToGeoJSON } from './geojson';
 import {
+  CLUSTER_IMAGE,
   CLUSTER_LAYER,
+  CLUSTER_MAX_ZOOM,
+  CLUSTER_RADIUS,
+  dayLayers,
   EMOJI_IMAGE_PREFIX,
   PRESSABLE_POINT_LAYERS,
   SOURCE,
@@ -73,6 +77,11 @@ export default function Map(props: MapProps) {
 
     // Trip emoji are drawn into map images the first time a pin needs them (map fonts have no emoji).
     map.setMissingStyleImageResolver((id) => {
+      if (id === CLUSTER_IMAGE && !map.hasImage(id)) {
+        const square = renderClusterSquare();
+        if (square) map.addImage(id, square, { pixelRatio: 2 });
+        return;
+      }
       if (!id.startsWith(EMOJI_IMAGE_PREFIX) || map.hasImage(id)) return;
       const image = renderEmoji(id.slice(EMOJI_IMAGE_PREFIX.length));
       if (image) map.addImage(id, image, { pixelRatio: 2 });
@@ -86,14 +95,16 @@ export default function Map(props: MapProps) {
         type: 'geojson',
         data: pointsToGeoJSON(p.points ?? []),
         cluster: p.cluster ?? false,
-        clusterRadius: 40,
-        clusterMaxZoom: 16,
+        clusterRadius: CLUSTER_RADIUS,
+        clusterMaxZoom: CLUSTER_MAX_ZOOM,
       });
       for (const l of [...clusterLayers, ...pointLayers]) {
         map.addLayer({ ...l, source: SOURCE.points } as LayerSpecification);
       }
       map.addSource(SOURCE.labels, { type: 'geojson', data: labelsToGeoJSON(p.labels ?? []) });
       for (const l of labelLayers) map.addLayer({ ...l, source: SOURCE.labels } as LayerSpecification);
+      map.addSource(SOURCE.days, { type: 'geojson', data: pointsToGeoJSON(p.points ?? [], 'days') });
+      for (const l of dayLayers) map.addLayer({ ...l, source: SOURCE.days } as LayerSpecification);
       map.addSource(SOURCE.pin, { type: 'geojson', data: pinToGeoJSON(p.pin) });
       for (const l of pinLayers) map.addLayer({ ...l, source: SOURCE.pin } as LayerSpecification);
       loaded.current = true;
@@ -109,9 +120,17 @@ export default function Map(props: MapProps) {
       const [feature] = layers.length ? map.queryRenderedFeatures(e.point, { layers }) : [];
       if (feature?.layer.id === CLUSTER_LAYER) {
         const source = map.getSource(SOURCE.points) as GeoJSONSource;
-        const zoom = await source.getClusterExpansionZoom(feature.properties.cluster_id as number);
+        const id = feature.properties.cluster_id as number;
+        const zoom = await source.getClusterExpansionZoom(id);
+        const onGroup = latest.current.onClusterPress;
+        if (zoom > CLUSTER_MAX_ZOOM && onGroup) {
+          // Same spot: zooming won't split them, so hand the items over instead.
+          const leaves = await source.getClusterLeaves(id, 200, 0);
+          onGroup(leaves.map((f) => String(f.properties?.id)));
+          return;
+        }
         const [lng, lat] = (feature.geometry as Point).coordinates as [number, number];
-        map.easeTo({ center: [lng, lat], zoom: zoom + 0.5 });
+        map.easeTo({ center: [lng, lat], zoom: Math.min(zoom, CLUSTER_MAX_ZOOM + 1) + 0.5 });
         return;
       }
       if (feature) {
@@ -120,11 +139,25 @@ export default function Map(props: MapProps) {
       }
       latest.current.onMapPress?.({ lat: e.lngLat.lat, lon: e.lngLat.lng });
     });
+    let hovered: string | null = null;
+    const setHovered = (next: { id: string; x: number; y: number } | null) => {
+      if ((next?.id ?? null) === hovered) return;
+      hovered = next?.id ?? null;
+      latest.current.onPointHover?.(next);
+    };
     map.on('mousemove', (e) => {
       const layers = pressable.filter((id) => map.getLayer(id));
-      const hit = layers.length > 0 && map.queryRenderedFeatures(e.point, { layers }).length > 0;
-      map.getCanvas().style.cursor = hit ? 'pointer' : latest.current.onMapPress ? 'crosshair' : '';
+      const [top] = layers.length ? map.queryRenderedFeatures(e.point, { layers }) : [];
+      map.getCanvas().style.cursor = top ? 'pointer' : latest.current.onMapPress ? 'crosshair' : '';
+      const kind = top?.properties.kind;
+      if (top && (kind === 'media' || kind === 'entry') && !top.properties.cluster) {
+        const [lng, lat] = (top.geometry as Point).coordinates as [number, number];
+        const at = map.project([lng, lat]);
+        setHovered({ id: String(top.properties.id), x: at.x, y: at.y });
+      } else setHovered(null);
     });
+    map.on('mouseout', () => setHovered(null));
+    map.on('movestart', () => setHovered(null));
 
     // A map created (or fitted) while its screen was hidden has size 0; fit again once visible.
     let wasHidden = container.current.clientWidth === 0;
@@ -151,6 +184,7 @@ export default function Map(props: MapProps) {
     if (!map) return;
     const apply = () => {
       (map.getSource(SOURCE.points) as GeoJSONSource | undefined)?.setData(pointsToGeoJSON(points ?? []));
+      (map.getSource(SOURCE.days) as GeoJSONSource | undefined)?.setData(pointsToGeoJSON(points ?? [], 'days'));
       (map.getSource(SOURCE.lines) as GeoJSONSource | undefined)?.setData(linesToGeoJSON(lines ?? []));
       (map.getSource(SOURCE.labels) as GeoJSONSource | undefined)?.setData(labelsToGeoJSON(labels ?? []));
       (map.getSource(SOURCE.pin) as GeoJSONSource | undefined)?.setData(pinToGeoJSON(pin));
@@ -158,17 +192,6 @@ export default function Map(props: MapProps) {
     if (loaded.current) apply();
     else map.once('load', apply);
   }, [points, lines, labels, pin]);
-
-  // Clustering can be switched off later (e.g. while one trip is shown up close on the home map).
-  const cluster = props.cluster ?? false;
-  const [initialCluster] = useState(cluster);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const apply = () => void (map.getSource(SOURCE.points) as GeoJSONSource | undefined)?.setClusterOptions({ cluster });
-    if (loaded.current) apply();
-    else if (cluster !== initialCluster) map.once('load', apply);
-  }, [cluster, initialCluster]);
 
   // Re-fit when the viewport key changes (the constructor already applied the initial one).
   const vpKey = props.viewport?.key;
@@ -194,6 +217,25 @@ export default function Map(props: MapProps) {
       <div ref={container} style={{ position: 'absolute', inset: 0 }} />
     </View>
   );
+}
+
+/** Small dark rounded square with a white edge, for clusters (24 px at pixelRatio 2). */
+function renderClusterSquare(): ImageData | null {
+  const size = 48;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, size, size, 12);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(29,33,37,0.92)';
+  ctx.beginPath();
+  ctx.roundRect(4, 4, size - 8, size - 8, 9);
+  ctx.fill();
+  return ctx.getImageData(0, 0, size, size);
 }
 
 function renderEmoji(emoji: string): ImageData | null {

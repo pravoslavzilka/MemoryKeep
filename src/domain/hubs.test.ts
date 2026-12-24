@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { distanceKm } from './geo';
+import { curve, distanceKm } from './geo';
 import { buildDayHubs, dayCenter, placeWeights, type TrackPoint } from './hubs';
 
 const HUT = { lat: 46.6125, lon: 12.295 };
@@ -65,5 +65,19 @@ describe('day hubs', () => {
   it('has no centre without places', () => {
     expect(dayCenter([], [])).toBeNull();
     expect(buildDayHubs([])).toEqual([]);
+  });
+});
+
+describe('curve', () => {
+  it('starts and ends at the given points and bows to the left for a positive bend', () => {
+    const a = { lat: 46.5, lon: 12.0 };
+    const b = { lat: 46.5, lon: 12.1 }; // due east
+    const left = curve(a, b, 0.3, 10);
+    expect(left[0]).toEqual(a);
+    expect(left.at(-1)!.lat).toBeCloseTo(b.lat, 9);
+    expect(left.at(-1)!.lon).toBeCloseTo(b.lon, 9);
+    expect(left[5]!.lat).toBeGreaterThan(46.5); // north = left of eastward travel
+    expect(curve(a, b, -0.3, 10)[5]!.lat).toBeLessThan(46.5);
+    expect(curve(a, b, 0, 10)[5]!.lat).toBeCloseTo(46.5, 9);
   });
 });

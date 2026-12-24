@@ -10,11 +10,10 @@ import { colors, fonts, radius, shadow } from '@/theme';
 import { Markdown } from '../Markdown';
 import { MediaTile } from '../MediaTile';
 import { Avatar, MemberChip } from '../members/Avatar';
+import { FacePile } from '../members/FacePile';
 import { Button, Chip, Icon } from '../ui';
 import { ImportBanner } from './ImportBanner';
 import { SongList } from './SongList';
-
-const MAX_FACES = 6;
 
 /** The top of a trip: cover, title, dates, place, who was there, description, facts, soundtrack. */
 export function TripOverview({
@@ -155,27 +154,12 @@ export function TripOverview({
       {faces.length || songs.length ? (
         <View style={styles.pills}>
           {faces.length ? (
-            <Pressable
+            <FacePile
+              people={faces}
+              open={open === 'people'}
               onPress={() => setOpen(open === 'people' ? null : 'people')}
-              style={[styles.pill, open === 'people' && styles.pillOpen]}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: open === 'people' }}
-              accessibilityLabel={`Kto tam bol a kto čo pridal: ${faces.map((p) => p.name).join(', ')}`}
-            >
-              <View style={styles.faces}>
-                {faces.slice(0, MAX_FACES).map((p, i) => (
-                  <View key={p.id} style={[styles.face, i > 0 && { marginLeft: -10 }, { zIndex: MAX_FACES - i }]}>
-                    <Avatar person={p} size={32} />
-                  </View>
-                ))}
-                {faces.length > MAX_FACES ? (
-                  <View style={[styles.face, styles.more, { marginLeft: -10 }]}>
-                    <Text style={styles.moreText}>+{faces.length - MAX_FACES}</Text>
-                  </View>
-                ) : null}
-              </View>
-              <Icon name={open === 'people' ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
-            </Pressable>
+              label="Kto tam bol a kto čo pridal"
+            />
           ) : null}
           {songs.length ? (
             <Pressable
@@ -330,9 +314,5 @@ const styles = StyleSheet.create({
   pillOpen: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
   songPill: { paddingLeft: 12, paddingVertical: 9 },
   pillText: { fontSize: 15, fontWeight: '700', color: colors.text },
-  faces: { flexDirection: 'row', alignItems: 'center' },
-  face: { borderRadius: 18, borderWidth: 2, borderColor: colors.card },
-  more: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.chip },
-  moreText: { fontSize: 13, fontWeight: '700', color: colors.text },
   filterLabel: { fontSize: 15, fontWeight: '700', color: colors.muted, marginRight: 2 },
 });

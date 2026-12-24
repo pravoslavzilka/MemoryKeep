@@ -9,6 +9,8 @@ import { MediaThumb } from '@/components/MediaThumb';
 import { MediaTile } from '@/components/MediaTile';
 import { Avatar, MemberChip } from '@/components/members/Avatar';
 import { SongList } from '@/components/trips/SongList';
+import { MapHoverCard } from '@/components/trips/MapHoverCard';
+import { PlaceGroup } from '@/components/trips/PlaceGroup';
 import { buildTripMap, dayOfPin } from '@/components/trips/tripMap';
 import { Button, Chip, Empty, Icon, IconButton, Input, SectionTitle } from '@/components/ui';
 import { formatDayLong, plural } from '@/domain/format';
@@ -33,6 +35,9 @@ export default function DayScreen() {
   const wide = width >= WIDE;
   const [byPerson, setByPerson] = useState<UUID | null>(null);
   const [mapBig, setMapBig] = useState(false);
+  const [group, setGroup] = useState<string[] | null>(null);
+  const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [mapWidth, setMapWidth] = useState(0);
   useEffect(() => {
     if (Platform.OS !== 'web' || !mapBig) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMapBig(false);
@@ -112,21 +117,33 @@ export default function DayScreen() {
   const coverHeight = wide ? 300 : 210;
 
   const map = (
-    <Map
-      style={StyleSheet.absoluteFill}
-      points={points}
-      lines={lines}
-      viewport={
-        bounds
-          ? { bounds, key: `${day}:${byPerson ?? ''}:${mapBig}`, maxZoom: 15, padding: { top: 24, bottom: 24, left: 24, right: 24 } }
-          : undefined
-      }
-      onPointPress={(id) => {
-        if (dayOfPin(id)) return;
-        if (data.media.some((m) => m.id === id)) openMedia(id);
-        else router.push({ pathname: '/trips/[tripId]/notes/[entryId]', params: { tripId, entryId: id } });
-      }}
-    />
+    <View style={StyleSheet.absoluteFill} onLayout={(e) => setMapWidth(e.nativeEvent.layout.width)}>
+      <Map
+        style={StyleSheet.absoluteFill}
+        points={points}
+        lines={lines}
+        cluster
+        onClusterPress={setGroup}
+        onPointHover={setHover}
+        viewport={
+          bounds
+            ? { bounds, key: `${day}:${byPerson ?? ''}:${mapBig}`, maxZoom: 15, padding: { top: 24, bottom: 24, left: 24, right: 24 } }
+            : undefined
+        }
+        onPointPress={(id) => {
+          if (dayOfPin(id)) return;
+          if (data.media.some((m) => m.id === id)) openMedia(id);
+          else router.push({ pathname: '/trips/[tripId]/notes/[entryId]', params: { tripId, entryId: id } });
+        }}
+      />
+      {/* Only on the big map: the small one is covered by its "enlarge" button. */}
+      {mapBig || wide ? <MapHoverCard hover={hover} media={data.media} entries={data.entries} byId={byId} mapWidth={mapWidth} /> : null}
+      {group ? (
+        <View style={styles.group}>
+          <PlaceGroup tripId={tripId} ids={group} media={data.media} entries={data.entries} onClose={() => setGroup(null)} />
+        </View>
+      ) : null}
+    </View>
   );
 
   const header = (
@@ -544,6 +561,7 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   miniClose: { position: 'absolute', right: 8, top: 8 },
+  group: { position: 'absolute', left: 10, right: 10, bottom: 10, maxWidth: 520, alignSelf: 'center' },
   expandHint: {
     position: 'absolute',
     right: 10,

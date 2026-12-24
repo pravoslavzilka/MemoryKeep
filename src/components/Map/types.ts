@@ -61,6 +61,10 @@ export interface MapProps {
   /** A single highlighted pin, e.g. in the location picker. */
   pin?: GeoPoint | null;
   onPointPress?: (id: string) => void;
+  /** A cluster of items at (almost) the same spot was tapped: zooming in can't separate them. */
+  onClusterPress?: (ids: string[]) => void;
+  /** The mouse moved onto a photo or note (its id and on-screen position in the map) or off it (null). Web only. */
+  onPointHover?: (hover: { id: string; x: number; y: number } | null) => void;
   /** Tap on empty map. */
   onMapPress?: (point: GeoPoint) => void;
 }

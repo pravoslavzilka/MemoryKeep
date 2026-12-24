@@ -376,7 +376,7 @@ export default function HomeMap() {
         style={StyleSheet.absoluteFill}
         points={points}
         lines={closeUpPoints ? closeUp?.lines : undefined}
-        cluster={!closeUpPoints}
+        cluster
         viewport={viewport}
         onPointPress={(id) => {
           if (shown.some((s) => s.trip.id === id)) return setSelected(id);
@@ -412,6 +412,8 @@ export default function HomeMap() {
           <TripCard
             summary={selectedSummary}
             people={peopleOf(selectedSummary.trip.id)}
+            contributions={contributionsOf(selectedSummary.trip.id)}
+            byId={byId}
             onPress={() => open(selectedSummary.trip.id)}
             compact
           />

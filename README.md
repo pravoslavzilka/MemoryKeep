@@ -23,12 +23,17 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`.
   open); on phones the same content is a pull-up sheet.
   Search finds **places** (online geocoder, see below) and runs a **full-text** search over titles,
   locations, descriptions, facts, notes, captions, songs and member names (accents ignored).
-- **Trips gallery**: every trip as a card (cover, a strip of preview photos, location, dates,
-  members, who added what), grouped by year.
+- **Trips gallery**: every trip as a card (cover, a strip of preview photos, location, dates),
+  grouped by year. On these cards and in the home list, members are a row of overlapping faces;
+  hover them (tap on touch screens) to see each one's name and what they added.
 - **Members**: add/rename/recolour/remove; pick who "you" are on this device.
-- **Trip**: map zooms to the trip and shows **one numbered pin per day** at the day's centre, thin
-  lines out to excursions such as hikes, and a dashed route from day to day (see *Day centres*
-  below). Tap a day pin to zoom to that day, tap it again to open the day. Next to the map (drag
+- **Trip**: map zooms to the trip and shows **one numbered pin per day** at the day's centre,
+  gently curved arrows from day to day in order, and a thin, more curved **capillary** from each
+  day's centre to every photo and note of that day, all bent the same way (see *Day centres*
+  below). Day pins are large numbered circles; photos close together become a small dark
+  **square** with a count: tap it to zoom in and split it; photos taken on the very same spot
+  open as a strip of thumbnails instead. On web, hovering a photo or note on the map shows a
+  card with its thumbnail or the start of the note. Tap a day pin to zoom to that day, tap it again to open the day. Next to the map (drag
   the divider to resize) or in a pull-up sheet on phones: the trip overview (cover, title,
   location, dates, description, facts, a row of member faces and a song count that open on tap
   to show who was there, who added what and the soundtrack), a "Photos by" filter, then one
@@ -91,10 +96,10 @@ and `Map.tsx` (MapLibre Native); layer styles are shared in `layers.ts`. The sty
 photos and notes. A place weighs as much as the time spent around it (half the gap to the
 previous and next photo, each gap up to 3 h), and the first and last place of the day get 3 extra
 hours as the likely place you slept. The mean is refined so far-away places pull less, which keeps
-it at the town or hut rather than halfway up a hike. Runs of consecutive places farther than
-1 km (and than twice the spread of the day's closest places) are drawn as excursions branching off
-the centre. `src/components/trips/tripMap.ts` turns this into map pins and lines for the trip
-page, the day page and the home close-up.
+it at the town or hut rather than halfway up a hike. `src/components/trips/tripMap.ts` turns this
+into map pins and curved lines (`curve()` in `src/domain/geo.ts`) for the trip page, the day page
+and the home close-up. Day pins live in their own map source, so they are never clustered with
+the photos.
 
 ### Web notes
 - The database lives in the browser's OPFS and survives reloads. Only **one tab** can have

@@ -44,3 +44,23 @@ export function distanceKm(a: GeoPoint, b: GeoPoint): number {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
+
+/**
+ * Points along a quadratic curve from `a` to `b`, bowed sideways by `bend` × its length
+ * (positive bows to the left of the direction of travel). Computed on a local flat
+ * projection, which is fine for the distances within a trip.
+ */
+export function curve(a: GeoPoint, b: GeoPoint, bend: number, steps = 24): GeoPoint[] {
+  const k = Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180) || 1;
+  const ax = a.lon * k;
+  const bx = b.lon * k;
+  const cx = (ax + bx) / 2 - bend * (b.lat - a.lat);
+  const cy = (a.lat + b.lat) / 2 + bend * (bx - ax);
+  const out: GeoPoint[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    out.push({ lat: u * u * a.lat + 2 * u * t * cy + t * t * b.lat, lon: (u * u * ax + 2 * u * t * cx + t * t * bx) / k });
+  }
+  return out;
+}

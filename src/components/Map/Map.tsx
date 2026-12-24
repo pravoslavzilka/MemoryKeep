@@ -1,6 +1,7 @@
 import {
   Camera,
   GeoJSONSource,
+  Images,
   Layer,
   Map as MLMap,
   type CameraRef,
@@ -13,7 +14,19 @@ import { StyleSheet, View } from 'react-native';
 
 import { labelsToGeoJSON, linesToGeoJSON, pinToGeoJSON, pointsToGeoJSON } from './geojson';
 import { useMapStyle } from './style';
-import { clusterLayers, labelLayers, lineLayers, pinLayers, pointLayers, SOURCE, TRIP_ICON_LAYER } from './layers';
+import {
+  CLUSTER_IMAGE,
+  CLUSTER_MAX_ZOOM,
+  CLUSTER_RADIUS,
+  clusterLayers,
+  dayLayers,
+  labelLayers,
+  lineLayers,
+  pinLayers,
+  pointLayers,
+  SOURCE,
+  TRIP_ICON_LAYER,
+} from './layers';
 import type { MapProps } from './types';
 
 const WORLD: [number, number, number, number] = [-170, -60, 170, 75];
@@ -23,9 +36,10 @@ const asLayer = (spec: object) => spec as LayerProps;
 export default function Map(props: MapProps) {
   const camera = useRef<CameraRef>(null);
   const pointsSource = useRef<GeoJSONSourceRef>(null);
-  const { points, lines, labels, pin, viewport, cluster, onPointPress, onMapPress } = props;
+  const { points, lines, labels, pin, viewport, cluster, onPointPress, onClusterPress, onMapPress } = props;
 
   const pointsData = useMemo(() => pointsToGeoJSON(points ?? []), [points]);
+  const daysData = useMemo(() => pointsToGeoJSON(points ?? [], 'days'), [points]);
   const linesData = useMemo(() => linesToGeoJSON(lines ?? []), [lines]);
   const labelsData = useMemo(() => labelsToGeoJSON(labels ?? []), [labels]);
   const pinData = useMemo(() => pinToGeoJSON(pin), [pin]);
@@ -59,6 +73,7 @@ export default function Map(props: MapProps) {
           onMapPress?.({ lat, lon });
         }}
       >
+        <Images images={{ [CLUSTER_IMAGE]: require('../../../assets/map/cluster.png') }} />
         <Camera ref={camera} initialViewState={{ bounds: initial?.bounds ?? WORLD, padding: pad }} maxZoom={18} />
         <GeoJSONSource id={SOURCE.lines} data={linesData}>
           {lineLayers.map((l) => (
@@ -70,16 +85,22 @@ export default function Map(props: MapProps) {
           ref={pointsSource}
           data={pointsData}
           cluster={cluster ?? false}
-          clusterRadius={40}
-          clusterMaxZoom={16}
+          clusterRadius={CLUSTER_RADIUS}
+          clusterMaxZoom={CLUSTER_MAX_ZOOM}
           onPress={async (e) => {
             const feature = e.nativeEvent.features[0];
             if (!feature) return;
             const props = feature.properties ?? {};
             if (props.cluster) {
-              const zoom = await pointsSource.current?.getClusterExpansionZoom(props.cluster_id as number);
+              const id = props.cluster_id as number;
+              const zoom = (await pointsSource.current?.getClusterExpansionZoom(id)) ?? 10;
+              if (zoom > CLUSTER_MAX_ZOOM && onClusterPress) {
+                const leaves = (await pointsSource.current?.getClusterLeaves(id, 200, 0)) ?? [];
+                onClusterPress(leaves.map((f) => String(f.properties?.id)));
+                return;
+              }
               const [lon, lat] = (feature.geometry as Point).coordinates as [number, number];
-              camera.current?.easeTo({ center: [lon, lat], zoom: (zoom ?? 10) + 0.5, duration: 400 });
+              camera.current?.easeTo({ center: [lon, lat], zoom: Math.min(zoom, CLUSTER_MAX_ZOOM + 1) + 0.5, duration: 400 });
               return;
             }
             if (props.id) onPointPress?.(String(props.id));
@@ -92,6 +113,18 @@ export default function Map(props: MapProps) {
         </GeoJSONSource>
         <GeoJSONSource id={SOURCE.labels} data={labelsData}>
           {labelLayers.map((l) => (
+            <Layer key={l.id} {...asLayer(l)} />
+          ))}
+        </GeoJSONSource>
+        <GeoJSONSource
+          id={SOURCE.days}
+          data={daysData}
+          onPress={(e) => {
+            const id = e.nativeEvent.features[0]?.properties?.id;
+            if (id) onPointPress?.(String(id));
+          }}
+        >
+          {dayLayers.map((l) => (
             <Layer key={l.id} {...asLayer(l)} />
           ))}
         </GeoJSONSource>

@@ -4,14 +4,17 @@ import type { MapLabel, MapLine, MapPoint } from './types';
 
 type FC = FeatureCollection;
 
-export function pointsToGeoJSON(points: MapPoint[]): FC {
+/** Day pins go to their own (never clustered) source; everything else to the points source. */
+export function pointsToGeoJSON(points: MapPoint[], which: 'points' | 'days' = 'points'): FC {
   return {
     type: 'FeatureCollection',
-    features: points.map((p) => ({
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
-      properties: { id: p.id, kind: p.kind, color: p.color, title: p.title ?? '', icon: p.icon ?? '', dim: p.dim ? 1 : 0 },
-    })),
+    features: points
+      .filter((p) => (p.kind === 'day') === (which === 'days'))
+      .map((p) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
+        properties: { id: p.id, kind: p.kind, color: p.color, title: p.title ?? '', icon: p.icon ?? '', dim: p.dim ? 1 : 0 },
+      })),
   };
 }
 
