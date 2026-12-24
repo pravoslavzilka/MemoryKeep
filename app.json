@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "MemoryKeep",
+    "slug": "memorykeep",
+    "scheme": "memorykeep",
+    "version": "0.0.1",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.memorykeep.dev",
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "sk"
+      }
+    },
+    "android": {
+      "package": "app.memorykeep.dev",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-image",
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "MemoryKeep potrebuje prístup k fotkám, aby ich mohol importovať do výletov."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "MemoryKeep číta dátumy a miesta fotiek, aby ich umiestnil na mapu výletu.",
+          "savePhotosPermission": "MemoryKeep uloží stiahnuté fotky do vašej knižnice fotiek.",
+          "isAccessMediaLocationEnabled": true
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "MemoryKeep použije vašu polohu na označenie poznámky, keď o to požiadate."
+        }
+      ],
+      "@maplibre/maplibre-react-native",
+      "@react-native-community/datetimepicker"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

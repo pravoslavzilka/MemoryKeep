@@ -14,14 +14,87 @@ npm run android      # Android dev build (expo run:android, needs Android SDK)
 
 Checks: `npm run typecheck`, `npm run lint`, `npm test`.
 
+## What's in v0
+
+- **Home**: map centred on Slovakia (button to show all trips), one pin per trip with its icon.
+  Tapping a pin **flies in** to the trip and shows its days and hikes, with the trip card below
+  ("Zavrieť" flies back out). On wide screens a resizable side panel holds search, year/member
+  filters, **Recent trips**, a **Trips gallery** button and a folded **Statistics** row (tap to
+  open); on phones the same content is a pull-up sheet.
+  Search finds **places** (online geocoder, see below) and runs a **full-text** search over titles,
+  locations, descriptions, facts, notes, captions, songs and member names (accents ignored).
+- **Trips gallery**: every trip as a card (cover, a strip of preview photos, location, dates,
+  members, who added what), grouped by year.
+- **Members**: add/rename/recolour/remove; pick who "you" are on this device.
+- **Trip**: map zooms to the trip and shows **one numbered pin per day** at the day's centre, thin
+  lines out to excursions such as hikes, and a dashed route from day to day (see *Day centres*
+  below). Tap a day pin to zoom to that day, tap it again to open the day. Next to the map (drag
+  the divider to resize) or in a pull-up sheet on phones: the trip overview (cover, title,
+  location, dates, description, facts, a row of member faces and a song count that open on tap
+  to show who was there, who added what and the soundtrack), a "Photos by" filter, then one
+  **card per day** with a few preview photos, who took them, and how many notes and songs.
+- **Day screen**: a Notion-style **cover photo** (change it from the day's photos, or "Day cover"
+  in the viewer), then mostly the photo gallery, with the day's notes, songs and a small map
+  (tap it to enlarge; Esc or the button shrinks it).
+- **Notes**: open as a card (text, attached photos, songs, place on a small map) with "Edit note".
+  The editor has calendar date/time pickers, a time-zone picker, author, place, photos and **songs**.
+- **Songs**: what you listened to (title, artist, optional link), per day or per note.
+- **Import**: many photos/videos at once, with "Photos by"; reads EXIF time, time zone and GPS;
+  keeps the original, makes thumbnail + preview; HEIC is converted in the browser (`heic-to`).
+- **Viewer**: swipe/arrow keys, zoom, video, caption, location, who took it, trip cover, day cover,
+  **Download** (original; plus "Download JPEG" for HEIC). On phones it saves to the photo library.
+- All date fields use calendar pickers (browser date/time inputs on web, the system picker on
+  iOS/Android).
+
+### Language
+
+The whole app is in **Slovak**: screen texts live directly in the components (there is one
+language, so no translation layer). Slovak plurals (1 fotka / 2 fotky / 5 fotiek) and dates
+("Streda 16. júla 2025") come from `src/domain/format.ts`; map labels use the Slovak names in the
+map data where they exist (`src/components/Map/style.ts`). The browser's own date/time inputs
+follow the browser's language, so they show Slovak formats in a Slovak browser.
+
+### Privacy note: place search
+Place search uses the public **Photon** geocoder (photon.komoot.io, OpenStreetMap data). Only the
+typed search text is sent — no trips, photos or member data. Full-text search runs on the device.
+The URL is `GEOCODER_URL` in `src/config.ts`.
+"Suggest from photos" in the trip editor (only when tapped) sends the rough centre of the trip's
+photos, rounded to about 1 km, to the same service to get a place name (`REVERSE_GEOCODER_URL`).
+
+### Known limits
+- The per-day "board" from the previous version is hidden; its posts stay in the database
+  (`day_posts`) and nothing was deleted.
+- `@react-native-community/datetimepicker` is a native module: iOS/Android need a new development
+  build before the date pickers work there.
+- Native (iOS/Android) shows trip pins without the emoji icon (web only for now), and the native
+  builds have not been run on a device yet (their JS bundles do build).
+- On native, exifr's ES5 build is used (`src/media/exifr.ts`) because Hermes cannot compile the
+  dynamic `import()` in its default build.
+
 ## Architecture (short)
 
 - `src/app/` — Expo Router screens. They only use `@/repos` (enforced by ESLint).
-- `src/repos/` — `tripsRepo`, `mediaRepo`, `entriesRepo`, `peopleRepo`. All data and file
+- `src/repos/` — `tripsRepo`, `mediaRepo`, `entriesRepo`, `peopleRepo`, `songsRepo`, `daysRepo`, `boardRepo`, plus
+  read-only `statsRepo`/`searchRepo` and the device-only `settingsRepo` (never synced). All data and file
   access goes through here; sync (`// SYNC:`) and encryption (`// E2E:`) plug in here later.
 - `src/db/` — Drizzle schema + migrations on expo-sqlite, via Drizzle's async proxy driver.
 - `src/storage/` — `fileStore` (native: document directory, web: IndexedDB), keyed by
   `media/{mediaId}/{variant}.{ext}`.
+
+### Maps
+`<Map>` in `src/components/Map/` has one API with two implementations: `Map.web.tsx` (maplibre-gl)
+and `Map.tsx` (MapLibre Native); layer styles are shared in `layers.ts`. The style URL is
+`MAP_STYLE_URL` in `src/config.ts`. On web, MapLibre's worker is served from `public/`
+(copied there by `npm install`'s postinstall step).
+
+**Day centres** (`src/domain/hubs.ts`): each day's centre is a weighted mean of its geotagged
+photos and notes. A place weighs as much as the time spent around it (half the gap to the
+previous and next photo, each gap up to 3 h), and the first and last place of the day get 3 extra
+hours as the likely place you slept. The mean is refined so far-away places pull less, which keeps
+it at the town or hut rather than halfway up a hike. Runs of consecutive places farther than
+1 km (and than twice the spread of the day's closest places) are drawn as excursions branching off
+the centre. `src/components/trips/tripMap.ts` turns this into map pins and lines for the trip
+page, the day page and the home close-up.
 
 ### Web notes
 - The database lives in the browser's OPFS and survives reloads. Only **one tab** can have

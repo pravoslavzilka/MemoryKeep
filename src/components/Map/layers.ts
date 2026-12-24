@@ -1,0 +1,216 @@
+// MapLibre style-spec layers shared by the web (maplibre-gl) and native
+// (@maplibre/maplibre-react-native) maps. Sources are attached by each implementation.
+import type { CircleLayerSpecification, LineLayerSpecification, SymbolLayerSpecification } from '@maplibre/maplibre-gl-style-spec';
+
+import { MAP_FONT_BOLD } from '@/config';
+
+export const SOURCE = { points: 'mk-points', lines: 'mk-lines', labels: 'mk-labels', pin: 'mk-pin' } as const;
+
+type NoSource<T> = Omit<T, 'source'>;
+
+const fade = (on: number, off: number) => ['case', ['==', ['get', 'dim'], 1], off, on] as unknown as number;
+
+const isRoute = ['==', ['get', 'style'], 'route'];
+const isBranch = ['==', ['get', 'style'], 'branch'];
+
+export const lineLayers: NoSource<LineLayerSpecification>[] = [
+  // Between days: a dashed line from one day pin to the next.
+  {
+    id: 'mk-route',
+    type: 'line',
+    filter: isRoute as never,
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: {
+      'line-color': ['get', 'color'],
+      'line-width': 3,
+      'line-dasharray': [1.5, 2],
+      'line-opacity': fade(0.75, 0.2),
+    },
+  },
+  {
+    id: 'mk-lines-casing',
+    type: 'line',
+    filter: ['!', isRoute] as never,
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-width': ['case', isBranch, 4.5, 6] as never, 'line-opacity': fade(0.9, 0.2) },
+  },
+  {
+    id: 'mk-lines',
+    type: 'line',
+    filter: ['!', isRoute] as never,
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': ['case', isBranch, 2, 3] as never, 'line-opacity': fade(0.95, 0.2) },
+  },
+];
+
+const isCluster = ['has', 'point_count'] as const;
+const hasIcon = ['!=', ['get', 'icon'], ''];
+
+/** Map image ids for trip emoji are this prefix + the emoji (generated on demand on web). */
+export const EMOJI_IMAGE_PREFIX = 'emoji:';
+export const TRIP_ICON_LAYER = 'mk-trip-icons';
+const notCluster = ['!', ['has', 'point_count']] as const;
+
+export const clusterLayers: NoSource<CircleLayerSpecification | SymbolLayerSpecification>[] = [
+  {
+    id: 'mk-clusters',
+    type: 'circle',
+    filter: isCluster as never,
+    paint: {
+      'circle-color': '#1d2125',
+      'circle-opacity': 0.85,
+      'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 24] as never,
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 2,
+    },
+  },
+  {
+    id: 'mk-cluster-count',
+    type: 'symbol',
+    filter: isCluster as never,
+    layout: {
+      'text-field': ['get', 'point_count_abbreviated'] as never,
+      'text-font': MAP_FONT_BOLD,
+      'text-size': 12,
+      'text-allow-overlap': true,
+    },
+    paint: { 'text-color': '#ffffff' },
+  },
+];
+
+export const pointLayers: NoSource<CircleLayerSpecification | SymbolLayerSpecification>[] = [
+  {
+    id: 'mk-media',
+    type: 'circle',
+    filter: ['all', notCluster, ['==', ['get', 'kind'], 'media']] as never,
+    paint: {
+      'circle-color': ['get', 'color'] as never,
+      'circle-radius': 5,
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 2,
+      'circle-opacity': fade(1, 0.3),
+      'circle-stroke-opacity': fade(1, 0.3),
+    },
+  },
+  {
+    id: 'mk-entries',
+    type: 'circle',
+    filter: ['all', notCluster, ['==', ['get', 'kind'], 'entry']] as never,
+    paint: {
+      'circle-color': '#ffffff',
+      'circle-radius': 7,
+      'circle-stroke-color': ['get', 'color'] as never,
+      'circle-stroke-width': 3,
+      'circle-opacity': fade(1, 0.3),
+      'circle-stroke-opacity': fade(1, 0.3),
+    },
+  },
+  // A day's centre: a large disc in the day's colour with its number.
+  {
+    id: 'mk-days',
+    type: 'circle',
+    filter: ['all', notCluster, ['==', ['get', 'kind'], 'day']] as never,
+    paint: {
+      'circle-color': ['get', 'color'] as never,
+      'circle-radius': 15,
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 3,
+      'circle-opacity': fade(1, 0.35),
+      'circle-stroke-opacity': fade(1, 0.35),
+    },
+  },
+  {
+    id: 'mk-day-numbers',
+    type: 'symbol',
+    filter: ['all', notCluster, ['==', ['get', 'kind'], 'day']] as never,
+    layout: {
+      'text-field': ['get', 'title'] as never,
+      'text-font': MAP_FONT_BOLD,
+      'text-size': 15,
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+    },
+    paint: { 'text-color': '#ffffff', 'text-opacity': fade(1, 0.5) },
+  },
+  {
+    id: 'mk-trips',
+    type: 'circle',
+    filter: ['all', notCluster, ['==', ['get', 'kind'], 'trip']] as never,
+    paint: {
+      // With an icon: white disc ringed in the trip colour, emoji on top (mk-trip-icons).
+      'circle-color': ['case', hasIcon, '#ffffff', ['get', 'color']] as never,
+      'circle-radius': ['case', hasIcon, 17, 10] as never,
+      'circle-stroke-color': ['case', hasIcon, ['get', 'color'], '#ffffff'] as never,
+      'circle-stroke-width': 3,
+    },
+  },
+  {
+    id: TRIP_ICON_LAYER,
+    type: 'symbol',
+    filter: ['all', notCluster, ['==', ['get', 'kind'], 'trip'], hasIcon] as never,
+    layout: {
+      'icon-image': ['concat', EMOJI_IMAGE_PREFIX, ['get', 'icon']] as never,
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+    },
+  },
+  {
+    id: 'mk-trip-titles',
+    type: 'symbol',
+    filter: ['all', notCluster, ['==', ['get', 'kind'], 'trip']] as never,
+    layout: {
+      'text-field': ['get', 'title'] as never,
+      'text-font': MAP_FONT_BOLD,
+      'text-size': 13,
+      'text-offset': ['case', hasIcon, ['literal', [0, 1.7]], ['literal', [0, 1.3]]] as never,
+      'text-anchor': 'top',
+      'text-optional': true,
+    },
+    paint: { 'text-color': '#1d2125', 'text-halo-color': '#ffffff', 'text-halo-width': 2 },
+  },
+];
+
+export const labelLayers: NoSource<SymbolLayerSpecification>[] = [
+  {
+    id: 'mk-labels',
+    type: 'symbol',
+    layout: {
+      'text-field': ['get', 'text'] as never,
+      'text-font': MAP_FONT_BOLD,
+      'text-size': 12,
+      'text-offset': [0, -1.6],
+      'text-anchor': 'bottom',
+    },
+    paint: {
+      'text-color': ['get', 'color'] as never,
+      'text-halo-color': '#ffffff',
+      'text-halo-width': 2,
+      'text-opacity': fade(1, 0.25),
+    },
+  },
+];
+
+export const pinLayers: NoSource<CircleLayerSpecification>[] = [
+  {
+    id: 'mk-pin',
+    type: 'circle',
+    paint: {
+      'circle-color': '#d9480f',
+      'circle-radius': 10,
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 3,
+    },
+  },
+];
+
+/** Layers that respond to taps on individual points. */
+export const PRESSABLE_POINT_LAYERS = [
+  'mk-days',
+  'mk-day-numbers',
+  'mk-media',
+  'mk-entries',
+  'mk-trips',
+  'mk-trip-titles',
+  TRIP_ICON_LAYER,
+];
+export const CLUSTER_LAYER = 'mk-clusters';
