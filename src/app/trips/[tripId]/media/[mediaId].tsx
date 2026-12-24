@@ -279,13 +279,18 @@ function Info({
           {media.takenAtSource === 'file' ? '  · odhadnuté z dátumu súboru' : ''}
         </Text>
       </View>
-      <Pressable style={styles.infoRow} onPress={() => setPicking(true)} accessibilityRole="button">
+      <Pressable
+        style={styles.infoRow}
+        onPress={mayRemove ? () => setPicking(true) : undefined}
+        disabled={!mayRemove}
+        accessibilityRole="button"
+      >
         <Icon name="location-outline" size={16} color="#ddd" />
         <Text style={styles.infoText}>
           {media.location ? formatCoord(media.location.lat, media.location.lon) : 'Bez miesta'}
           {placeBy ? `  · miesto určil(a) ${placeBy.name}` : ''}
         </Text>
-        <Text style={styles.link}>{media.location ? 'Zmeniť' : 'Nastaviť miesto'}</Text>
+        {mayRemove ? <Text style={styles.link}>{media.location ? 'Zmeniť' : 'Nastaviť miesto'}</Text> : null}
       </Pressable>
       <View style={styles.infoRow}>
         <Icon name="camera-outline" size={16} color="#ddd" />
@@ -309,9 +314,10 @@ function Info({
       <TextInput
         value={caption}
         onChangeText={setCaption}
+        editable={mayRemove}
         onBlur={saveCaption}
         onSubmitEditing={saveCaption}
-        placeholder="Pridať popis…"
+        placeholder={mayRemove ? 'Pridať popis…' : ''}
         placeholderTextColor="#999"
         style={styles.caption}
         multiline

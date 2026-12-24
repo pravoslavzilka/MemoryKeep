@@ -185,3 +185,41 @@ export const deviceSettings = sqliteTable('device_settings', {
   value: text('value'),
   ...stamps,
 });
+
+// ---- Sync bookkeeping (device-only, never synced themselves) ----
+
+/** What this device last pushed or applied for each synced record. A row whose `updated_at` differs is dirty. */
+export const syncRecords = sqliteTable(
+  'sync_records',
+  {
+    tripId: text('trip_id').notNull(),
+    kind: text('kind').notNull(),
+    id: text('id').notNull(),
+    /** The local row's `updated_at` at the last push or pull. */
+    syncedUpdatedAt: text('synced_updated_at').notNull(),
+    serverVersion: integer('server_version').notNull(),
+    /** Account that owns the record on the server. */
+    ownerId: text('owner_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tripId, t.kind, t.id] })],
+);
+
+/** Encrypted copies of local files in B2. E2E: `file_key` decrypts the remote copy (local DB only). */
+export const syncFiles = sqliteTable('sync_files', {
+  storageKey: text('storage_key').primaryKey(),
+  tripId: text('trip_id').notNull(),
+  remoteKey: text('remote_key').notNull(),
+  fileKey: text('file_key').notNull(),
+  mime: text('mime').notNull(),
+  bytes: integer('bytes').notNull(),
+  /** Set once the encrypted copy is in B2. */
+  uploadedAt: text('uploaded_at'),
+});
+
+/** Per synced trip: how far this device has pulled. */
+export const syncTrips = sqliteTable('sync_trips', {
+  tripId: text('trip_id').primaryKey(),
+  cursor: integer('cursor').notNull().default(0),
+  /** 'ok', or 'lost' when the server refused the trip (e.g. removed from it). */
+  state: text('state').notNull().default('ok'),
+});

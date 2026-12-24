@@ -1,0 +1,10 @@
+[
+  {
+    "corsRuleName": "memorykeep-app",
+    "allowedOrigins": ["https://app.memorykeep.eu", "http://localhost:8081"],
+    "allowedOperations": ["s3_get", "s3_head", "s3_put"],
+    "allowedHeaders": ["*"],
+    "exposeHeaders": ["ETag"],
+    "maxAgeSeconds": 3600
+  }
+]

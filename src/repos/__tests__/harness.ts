@@ -11,7 +11,7 @@ import { createRepos } from '../createRepos';
 import { createChangeEmitter, type Change } from '../events';
 
 /** Fresh in-memory DB with real migrations + the same Drizzle proxy path the app uses. */
-export async function setup(opts: { actor?: () => Actor | null } = {}) {
+export async function setup(opts: { actor?: () => Actor | null; clock?: () => string } = {}) {
   const sqlite = new Database(':memory:');
   sqlite.pragma('foreign_keys = ON');
   const exec: SqlExecutor = async (sql, params, method) => {
@@ -28,7 +28,7 @@ export async function setup(opts: { actor?: () => Actor | null } = {}) {
 
   // Deterministic, strictly increasing clock.
   let tick = Date.parse('2026-07-01T00:00:00.000Z');
-  const clock = () => new Date((tick += 1000)).toISOString();
+  const clock = opts.clock ?? (() => new Date((tick += 1000)).toISOString());
 
   const events = createChangeEmitter();
   const changes: Change[] = [];

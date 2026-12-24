@@ -7,7 +7,7 @@ const syncDriver = { name: 'drizzle-orm/expo-sqlite', message: 'Sync driver; use
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*', 'src/db/migrations/*'],
+    ignores: ['dist/*', 'src/db/migrations/*', 'supabase/functions/*'],
   },
   {
     // The web build relies on expo-sqlite's async API only (no SharedArrayBuffer / COOP+COEP).

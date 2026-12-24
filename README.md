@@ -145,3 +145,33 @@ own computer (the leading space keeps the secret key out of the shell history):
 `member:create` generates a password and a recovery code and saves the printable sheet to
 `secrets/members/` (git-ignored). Add `--admin` for yourself, or `--password …` to pick one.
 `member:reset` sets a new password from the recovery code; the member keeps all their keys.
+
+### Sync (`src/sync/`)
+Local-first: the app works on its local database, and while signed in a sync round runs after login,
+every minute, a few seconds after a change and when the tab gets focus. The cloud icon on home shows it.
+
+- **Records.** Each local row (trip, photo record, variant, note, song, post, day, participant) is one row in
+  Supabase `records`, encrypted with its trip's key, with `rec/<trip>/<kind>/<id>` as associated data.
+  The server sees trip id, kind, owner, version and size only. Per trip: pull everything newer than the
+  cursor (re-reading a few versions back), apply it (the newest `updatedAt` wins), then push rows whose
+  `updatedAt` changed since they were last synced (`sync_records`).
+- **Trip keys.** A random key per trip, sealed to each member's public key in `trip_members`. Adding an
+  account to a trip's participants gives them the key on the next sync.
+- **Files.** Each file gets its own key, is encrypted in the browser and uploaded to B2 through a 15-minute
+  link from the `storage-sign` function (which holds the B2 key). Files other members added are downloaded
+  and decrypted on first use; thumbnails are fetched ahead.
+- **Rules on the server** (`supabase/migrations/*_sync.sql`): only members read a trip; photos, files,
+  notes, songs and posts can only be changed by their owner; trip, days and participants by any member;
+  only the admin deletes a trip. A pulled label that names another account than the record's owner is
+  corrected to the owner. `src/sync/__tests__` runs two devices against an in-memory copy of these rules.
+
+**Setup (once).**
+1. Supabase → SQL Editor: run `supabase/migrations/20261225000000_sync.sql`.
+2. Supabase → Edge Functions → Secrets: `B2_KEY_ID`, `B2_APPLICATION_KEY` (key limited to `memorykeep-files`).
+3. Deploy the function: `npx supabase login`, then
+   `npx supabase functions deploy storage-sign --project-ref <ref>` (or paste
+   `supabase/functions/storage-sign/index.ts` into Edge Functions → Deploy a new function → Via editor,
+   named `storage-sign`).
+4. B2 → `memorykeep-files` → CORS: the rules in `infra/b2-cors-files.json`
+   (`b2 bucket update --cors-rules "$(cat infra/b2-cors-files.json)" memorykeep-files allPrivate`).
+5. B2 → `memorykeep-files` → Lifecycle Settings: "Keep only the last version of the file".

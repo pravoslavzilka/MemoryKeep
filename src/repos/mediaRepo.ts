@@ -253,12 +253,16 @@ export function createMediaRepo(ctx: RepoContext) {
 
     async setCaption(id: UUID, caption: string): Promise<Media> {
       const m = await mustGet(id);
+      // A photo's details are its uploader's (the server only accepts their changes).
+      assertCanChange(ctx, m.addedById, 'photo');
       return write(id, m.tripId, { caption });
     },
 
     /** User-set location (null clears it); `byId` = member who set it. */
     async setLocation(id: UUID, location: GeoPoint | null, byId: UUID | null = null): Promise<Media> {
       const m = await mustGet(id);
+      // A photo's details are its uploader's (the server only accepts their changes).
+      assertCanChange(ctx, m.addedById, 'photo');
       const loc = normLocation(location);
       return write(id, m.tripId, {
         lat: loc?.lat ?? null,
@@ -295,6 +299,8 @@ export function createMediaRepo(ctx: RepoContext) {
     /** User-corrected capture time. */
     async setTakenAt(id: UUID, takenAt: ISOInstant | null, tzOffsetMin: number | null): Promise<Media> {
       const m = await mustGet(id);
+      // A photo's details are its uploader's (the server only accepts their changes).
+      assertCanChange(ctx, m.addedById, 'photo');
       const t = normInstant(takenAt);
       return write(id, m.tripId, {
         takenAt: t,

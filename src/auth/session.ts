@@ -60,6 +60,14 @@ async function loadProfiles(me: Account): Promise<Profile[]> {
   return [{ ...me }];
 }
 
+/** Re-read the member list (new accounts appear without signing in again). Updates the store only on change. */
+export async function refreshProfiles(): Promise<void> {
+  const { account, profiles } = useAuth.getState();
+  if (!account) return;
+  const next = await loadProfiles(account);
+  if (JSON.stringify(next) !== JSON.stringify(profiles)) useAuth.setState({ profiles: next });
+}
+
 /**
  * The acting account for the repositories (who adds things, who may remove them).
  * null = sign-in is off (local development): nothing is restricted.
