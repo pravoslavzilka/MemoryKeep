@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 
 import { MAP_STYLE_URL } from '../../config';
 
+import { ownMapStyle } from './ownStyle';
+
 /** Place names in Slovak where the map data has them, else the local name. */
 const SLOVAK_NAME = ['coalesce', ['get', 'name:sk'], ['get', 'name:latin'], ['get', 'name']];
 
@@ -44,7 +46,7 @@ let pending: Promise<object | null> | null = null;
  * fetched, or when offline, the plain style URL is used.
  */
 export function useMapStyle(): string | object {
-  const [style, setStyle] = useState<string | object>(cached ?? MAP_STYLE_URL);
+  const [style, setStyle] = useState<string | object>(() => (cached ??= ownMapStyle()) ?? MAP_STYLE_URL);
   useEffect(() => {
     if (cached) return;
     pending ??= fetch(MAP_STYLE_URL)

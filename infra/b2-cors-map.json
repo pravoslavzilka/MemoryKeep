@@ -1,0 +1,10 @@
+[
+  {
+    "corsRuleName": "map-read",
+    "allowedOrigins": ["*"],
+    "allowedOperations": ["b2_download_file_by_name", "s3_get", "s3_head"],
+    "allowedHeaders": ["range", "if-match", "if-none-match"],
+    "exposeHeaders": ["etag", "content-range", "content-length", "accept-ranges"],
+    "maxAgeSeconds": 86400
+  }
+]

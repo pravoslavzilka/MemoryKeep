@@ -281,7 +281,11 @@ export function createSyncEngine(deps: SyncDeps) {
       if (r.kind === 'variant' && !r.deletedAt) {
         try {
           const file = await ensureUploaded(tripId, r, state.has(`${r.kind}:${r.id}`));
-          if (!file) continue; // file not on this device: nothing to share
+          if (!file) {
+            // Our own photo, but its file isn't in this browser: say so instead of skipping silently.
+            report.errors.push(`súbor ${r.row.storageKey as string} nie je v tomto prehliadači`);
+            continue;
+          }
           payload.file = file;
           report.uploaded++;
         } catch (e) {

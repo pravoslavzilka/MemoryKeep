@@ -60,11 +60,13 @@ map data where they exist (`src/components/Map/style.ts`). The browser's own dat
 follow the browser's language, so they show Slovak formats in a Slovak browser.
 
 ### Privacy note: place search
-Place search uses the public **Photon** geocoder (photon.komoot.io, OpenStreetMap data). Only the
-typed search text is sent — no trips, photos or member data. Full-text search runs on the device.
-The URL is `GEOCODER_URL` in `src/config.ts`.
-"Suggest from photos" in the trip editor (only when tapped) sends the rough centre of the trip's
-photos, rounded to about 1 km, to the same service to get a place name (`REVERSE_GEOCODER_URL`).
+With `EXPO_PUBLIC_MAP_URL` set (production), place search reads small GeoNames files next to our
+own map (see "Self-hosted map" below): only the first letters of one typed word decide which file
+is fetched, and "Suggest from photos" fetches the files for the 1°×1° squares around the trip.
+Nothing goes to a third party.
+Without it (local development) the public **Photon** geocoder (photon.komoot.io) is used: it gets
+the typed text, and "Suggest from photos" sends the trip's centre rounded to about 1 km
+(`GEOCODER_URL`, `REVERSE_GEOCODER_URL` in `src/config.ts`).
 
 ### Known limits
 - The per-day "board" from the previous version is hidden; its posts stay in the database
@@ -88,8 +90,9 @@ photos, rounded to about 1 km, to the same service to get a place name (`REVERSE
 
 ### Maps
 `<Map>` in `src/components/Map/` has one API with two implementations: `Map.web.tsx` (maplibre-gl)
-and `Map.tsx` (MapLibre Native); layer styles are shared in `layers.ts`. The style URL is
-`MAP_STYLE_URL` in `src/config.ts`. On web, MapLibre's worker is served from `public/`
+and `Map.tsx` (MapLibre Native); layer styles are shared in `layers.ts`. With
+`EXPO_PUBLIC_MAP_URL` the map is our own (`ownStyle.ts`); without it, OpenFreeMap
+(`MAP_STYLE_URL` in `src/config.ts`). On web, MapLibre's worker is served from `public/`
 (copied there by `npm install`'s postinstall step).
 
 **Day centres** (`src/domain/hubs.ts`): each day's centre is a weighted mean of its geotagged
@@ -100,6 +103,43 @@ it at the town or hut rather than halfway up a hike. `src/components/trips/tripM
 into map pins and curved lines (`curve()` in `src/domain/geo.ts`) for the trip page, the day page
 and the home close-up. Day pins live in their own map source, so they are never clustered with
 the photos.
+
+### Self-hosted map
+Everything lives in the public B2 bucket `memorykeep-map`, served as `https://map.memorykeep.eu`
+through Cloudflare, and the app gets that URL from `EXPO_PUBLIC_MAP_URL`:
+
+| Path | What | Source |
+| --- | --- | --- |
+| `europe-z14.pmtiles` | Europe (bbox -25,34,45,72), zoom 0–14, ~25 GB | Protomaps daily build, `pmtiles extract` |
+| `fonts/Noto Sans {Regular,Medium,Italic}/` | label glyphs | protomaps/basemaps-assets (OFL) |
+| `sprites/v4/light*` | map icons | protomaps/basemaps-assets |
+| `places/v1/` | place search | GeoNames (CC BY 4.0), `npm run map:places` |
+
+The style is built in the app by `@protomaps/basemaps` (flavour "light", Slovak labels); the map
+reads the parts of the one big file it needs with HTTP range requests (`pmtiles` protocol).
+
+Rebuilding (any time, e.g. once a year):
+1. `pmtiles extract https://build.protomaps.com/<YYYYMMDD>.pmtiles europe-z14.pmtiles --bbox=-25,34,45,72 --maxzoom=14`
+   (the `pmtiles` CLI from github.com/protomaps/go-pmtiles; builds are listed at
+   build-metadata.protomaps.dev/builds.json).
+2. Fonts and sprites: copy the folders above from github.com/protomaps/basemaps-assets.
+3. Place search: download `allCountries.zip`, `alternateNamesV2.zip` and `admin1CodesASCII.txt`
+   from download.geonames.org/export/dump/, then `npm run map:places -- <that folder> <map folder>`.
+   If the format changes, bump `PLACES_VERSION` in `src/domain/placeIndex.ts` so old and new
+   files can live side by side.
+4. Upload: `b2 sync --threads 8 <map folder> b2://memorykeep-map/`.
+
+One-time setup (done once per bucket and domain):
+- B2: `b2 bucket update --cors-rules "$(cat infra/b2-cors-map.json)" memorykeep-map allPublic`
+  (anyone may read the map; Range must be allowed).
+- Cloudflare DNS: `CNAME map → f003.backblazeb2.com`, proxied (orange cloud).
+- Cloudflare Rules → Transform Rules → URL rewrite: when hostname equals `map.memorykeep.eu`,
+  rewrite the path dynamically to `concat("/file/memorykeep-map", http.request.uri.path)`.
+- Cloudflare SSL/TLS mode: Full (strict).
+- Cloudflare cache rule for `map.memorykeep.eu`: eligible for cache, edge TTL 1 month. (The free
+  plan doesn't cache files over 512 MB, so tile reads of the big file go on to B2, which is free
+  for traffic to Cloudflare; only B2's per-request fee applies beyond 2 500 reads a day.)
+- Vercel: `EXPO_PUBLIC_MAP_URL=https://map.memorykeep.eu`, then redeploy.
 
 ### Web notes
 - The database lives in the browser's OPFS and survives reloads. Only **one tab** can have

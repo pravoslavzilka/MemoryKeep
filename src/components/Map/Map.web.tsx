@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { MAP_STYLE_URL } from '@/config';
+import { Protocol } from 'pmtiles';
 
 import { labelsToGeoJSON, linesToGeoJSON, pinToGeoJSON, pointsToGeoJSON } from './geojson';
 import {
@@ -24,6 +25,7 @@ import {
   pinLayers,
   pointLayers,
 } from './layers';
+import { ownMapStyle } from './ownStyle';
 import { slovakTextField } from './style';
 import type { MapProps } from './types';
 
@@ -31,6 +33,9 @@ const WORLD: [number, number, number, number] = [-170, -60, 170, 75];
 
 // Served from public/ (copied there on npm install): maplibre-gl can't find its worker inside Metro's bundle.
 maplibregl.setWorkerUrl(`${window.location.origin}/maplibre-gl-worker.mjs`);
+// Our own map is one PMTiles file; the map reads the parts it needs with HTTP range requests.
+const ownStyle = ownMapStyle();
+if (ownStyle) maplibregl.addProtocol('pmtiles', new Protocol({ metadata: true }).tile);
 
 export default function Map(props: MapProps) {
   const container = useRef<HTMLDivElement | null>(null);
@@ -47,7 +52,7 @@ export default function Map(props: MapProps) {
     const vp = latest.current.viewport;
     const map = new maplibregl.Map({
       container: container.current,
-      style: MAP_STYLE_URL,
+      style: (ownStyle as maplibregl.StyleSpecification | null) ?? MAP_STYLE_URL,
       bounds: vp?.bounds ?? WORLD,
       fitBoundsOptions: { padding: vp?.padding ?? 40, maxZoom: vp?.maxZoom ?? 15 },
       attributionControl: { compact: true },
