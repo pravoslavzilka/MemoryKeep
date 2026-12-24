@@ -10,6 +10,7 @@ import { setup } from '../../repos/__tests__/harness';
 import type { Actor } from '../../repos/context';
 import { createSyncEngine } from '../engine';
 import { createMemoryServer } from '../memoryRemote';
+import { SessionEndedError } from '../remote';
 
 const ANNA = '00000000-0000-4000-8000-00000000000a';
 const BOB = '00000000-0000-4000-8000-00000000000b';
@@ -168,6 +169,25 @@ describe('sync between members', () => {
     await bob.sync();
     for (const p of photos)
       expect(await (await bob.engine.downloadFile(`media/${p.id}/thumb.jpg`))?.text()).toBe(`thumb of foto ${photos.indexOf(p)}`);
+  });
+
+  it('stops at once and asks to sign in again when the server ended the session', async () => {
+    const { server, anna } = await world();
+    const trip = await anna.tripsRepo.create({ title: 'Gemer' });
+    await photo(anna, trip.id, 'a');
+    await photo(anna, trip.id, 'b');
+    const real = server.remoteFor;
+    let asked = 0;
+    server.remoteFor = (id) => ({
+      ...real(id),
+      fileLinks: () => {
+        asked++;
+        return Promise.reject(new SessionEndedError());
+      },
+    });
+    await expect(anna.reopen().syncOnce()).rejects.toBeInstanceOf(SessionEndedError);
+    expect(asked).toBe(1);
+    server.remoteFor = real;
   });
 
   it('a reopened app can show pictures before its first sync round', async () => {

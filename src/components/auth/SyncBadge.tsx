@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useAuth } from '@/auth/session';
+import { signOut, useAuth } from '@/auth/session';
 import { Button, IconButton, ui, type IconName } from '@/components/ui';
 
 import { KeepScreenOnRow } from './KeepScreenOnRow';
@@ -31,7 +31,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('sk-SK', { hour: 
 /** Cloud icon: sync state at a glance; tap for details, "sync now" and "keep the screen on". */
 export function SyncBadge({ background }: { background?: string }) {
   const signedIn = useAuth((s) => s.status === 'unlocked');
-  const { state, lastSyncAt, pendingUploads, problem, problems, step } = useSync();
+  const { state, lastSyncAt, pendingUploads, problem, problems, step, sessionEnded } = useSync();
   const busy = useUnsentWork();
   const keepOn = useKeepScreenOn((s) => s.on);
   const [open, setOpen] = useState(false);
@@ -85,6 +85,19 @@ export function SyncBadge({ background }: { background?: string }) {
 
             <Text style={[ui.muted, { marginTop: 4 }]}>Fotky aj poznámky sa pred odoslaním šifrujú v tomto zariadení.</Text>
             <View style={styles.buttons}>
+              {sessionEnded ? (
+                <Button
+                  title="Prihlásiť sa znova"
+                  icon="log-in-outline"
+                  variant="primary"
+                  small
+                  onPress={() => {
+                    setOpen(false);
+                    // Local trips and photos stay on this device; they upload after signing in.
+                    void signOut();
+                  }}
+                />
+              ) : null}
               <Button title="Synchronizovať teraz" icon="sync-outline" onPress={() => void syncNow()} small />
               <Button title="Zavrieť" variant="primary" onPress={() => setOpen(false)} small />
             </View>

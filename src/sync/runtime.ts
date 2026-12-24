@@ -5,6 +5,7 @@ import { getAccountKeys, refreshProfiles, useAuth } from '../auth/session';
 import { supabase } from '../auth/supabase';
 import { getSyncContext } from '../repos';
 import { createSyncEngine, type SyncEngine } from './engine';
+import { SessionEndedError } from './remote';
 import { withTimeout } from './steps';
 import { createSupabaseRemote } from './supabaseRemote';
 
@@ -19,6 +20,8 @@ interface SyncStatus {
   problem: string | null;
   /** How many problems the last round had. */
   problems: number;
+  /** The server no longer accepts this sign-in: the user must sign in again. */
+  sessionEnded: boolean;
   /** This device has changes or files that aren't on the server yet (closing the app would delay them). */
   unsent: boolean;
   /** What the current round is doing ("Šifrujem a nahrávam fotky"), with progress when known. */
@@ -31,6 +34,7 @@ export const useSync = create<SyncStatus>(() => ({
   pendingUploads: 0,
   problem: null,
   problems: 0,
+  sessionEnded: false,
   unsent: false,
   step: null,
 }));
@@ -68,6 +72,7 @@ async function round(): Promise<void> {
       pendingUploads: report.pendingUploads,
       problem: report.errors[0] ?? null,
       problems: report.errors.length,
+      sessionEnded: false,
       unsent: changedSinceStart || report.pendingUploads > 0 || failedPushes,
       step: null,
     });
@@ -78,6 +83,7 @@ async function round(): Promise<void> {
       state: online() ? 'error' : 'offline',
       problem: e instanceof Error ? e.message : String(e),
       problems: 1,
+      sessionEnded: e instanceof SessionEndedError,
       step: null,
     });
   }
@@ -156,5 +162,5 @@ export function stopSync(): void {
   stopListening = null;
   engine = null;
   getSyncContext().setFetcher(null);
-  useSync.setState({ state: 'off', pendingUploads: 0, problem: null, problems: 0, unsent: false, step: null });
+  useSync.setState({ state: 'off', pendingUploads: 0, problem: null, problems: 0, sessionEnded: false, unsent: false, step: null });
 }

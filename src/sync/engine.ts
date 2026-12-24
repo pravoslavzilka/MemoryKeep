@@ -30,7 +30,7 @@ import {
   type Kind,
   type LocalRecord,
 } from './kinds';
-import { TripTakenError, type RemoteRecordIn, type SyncRemote } from './remote';
+import { SessionEndedError, TripTakenError, type RemoteRecordIn, type SyncRemote } from './remote';
 import { readBlobBytes, withTimeout } from './steps';
 
 /** Payload inside each encrypted record. */
@@ -306,6 +306,7 @@ export function createSyncEngine(deps: SyncDeps) {
           payload.file = file;
           report.uploaded++;
         } catch (e) {
+          if (e instanceof SessionEndedError) throw e; // no point trying the other files
           report.pendingUploads++;
           report.errors.push(`upload ${r.id}: ${String(e)}`);
           continue;
@@ -354,6 +355,7 @@ export function createSyncEngine(deps: SyncDeps) {
           await withTimeout(shareKeys(tripId, key), 60_000, 'zdieľanie kľúčov');
           await push(tripId, key, report);
         } catch (e) {
+          if (e instanceof SessionEndedError) throw e;
           report.errors.push(`trip ${tripId}: ${String(e)}`);
           log(`sync of ${tripId} failed`, e);
         }

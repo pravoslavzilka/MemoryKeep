@@ -42,6 +42,14 @@ export interface SyncRemote {
   getFile(url: string): Promise<Uint8Array>;
 }
 
+/** The server no longer accepts this device's sign-in (e.g. signed out everywhere): sign in again. */
+export class SessionEndedError extends Error {
+  constructor() {
+    super('Prihlásenie na tomto zariadení skončilo. Odhláste sa a prihláste sa znova.');
+    this.name = 'SessionEndedError';
+  }
+}
+
 export class TripTakenError extends Error {
   constructor(tripId: string) {
     super(`Trip ${tripId} already exists on the server`);

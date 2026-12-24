@@ -1,7 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Kind } from './kinds';
-import { TripTakenError, type FileLinkRequest, type PushResult, type RemoteRecord, type RemoteRecordIn, type SyncRemote } from './remote';
+import {
+  SessionEndedError,
+  TripTakenError,
+  type FileLinkRequest,
+  type PushResult,
+  type RemoteRecord,
+  type RemoteRecordIn,
+  type SyncRemote,
+} from './remote';
 
 const PAGE = 1000;
 
@@ -18,6 +26,7 @@ const toRemote = (r: RecordRow): RemoteRecord => ({
 });
 
 const fail = (what: string, e: { message: string; code?: string } | null) => {
+  if (e && (e.code === 'PGRST301' || e.code === 'PGRST303' || /JWT expired/i.test(e.message))) throw new SessionEndedError();
   if (e) throw new Error(`${what}: ${e.message}${e.code ? ` (${e.code})` : ''}`);
 };
 
@@ -107,7 +116,9 @@ export function createSupabaseRemote(supabase: SupabaseClient, me: string): Sync
       const { data, error } = await supabase.functions.invoke<{ results: ({ url: string } | { error: string })[] }>('storage-sign', {
         body: { items },
       });
-      if (error || !data) throw new Error(`storage-sign: ${error?.message ?? 'no answer'}`);
+      const status = (error as { context?: { status?: number } } | null)?.context?.status;
+      if (status === 401) throw new SessionEndedError();
+      if (error || !data) throw new Error(`storage-sign: ${error?.message ?? 'no answer'}${status ? ` (${status})` : ''}`);
       return data.results;
     },
 
