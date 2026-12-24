@@ -13,6 +13,7 @@ import { formatCoord, formatMoment } from '@/domain/format';
 import { centroid } from '@/domain/geo';
 import type { Media, Person } from '@/domain/types';
 import { useMembers } from '@/hooks/useMembers';
+import { useOwnership } from '@/hooks/useOwnership';
 import { useMediaUrl } from '@/hooks/useMediaUrl';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { confirm } from '@/lib/confirm';
@@ -236,6 +237,10 @@ function Info({
   const [caption, setCaption] = useState(media.caption);
   const [picking, setPicking] = useState(false);
   const [choosingBy, setChoosingBy] = useState(false);
+  const own = useOwnership();
+  const mayRemove = own.canChange(media.addedById);
+  // Signed in: the uploader is fixed; only the admin can label photos from before sign-in.
+  const mayRelabel = own.signedIn ? own.isAdmin && !own.isAccount(media.addedById ?? '') : members.length > 0;
   const [notice, setNotice] = useState<string | null>(null);
   const day = media.takenAt ? localDay(media.takenAt, media.tzOffsetMin) : null;
   const viewable = media.kind === 'photo' && media.status === 'ready' && !media.statusReason;
@@ -278,7 +283,7 @@ function Info({
         <Icon name="location-outline" size={16} color="#ddd" />
         <Text style={styles.infoText}>
           {media.location ? formatCoord(media.location.lat, media.location.lon) : 'Bez miesta'}
-          {placeBy ? `  · set by ${placeBy.name}` : ''}
+          {placeBy ? `  · miesto určil(a) ${placeBy.name}` : ''}
         </Text>
         <Text style={styles.link}>{media.location ? 'Zmeniť' : 'Nastaviť miesto'}</Text>
       </Pressable>
@@ -298,7 +303,7 @@ function Info({
             />
           </View>
         ) : (
-          <MemberChip person={by} onPress={members.length ? () => setChoosingBy(true) : undefined} />
+          <MemberChip person={by} onPress={mayRelabel ? () => setChoosingBy(true) : undefined} />
         )}
       </View>
       <TextInput
@@ -343,19 +348,23 @@ function Info({
             tint="#ffe3c2"
           />
         ) : null}
-        {isCover ? <Text style={styles.dim}>★ Trip cover</Text> : null}
+        {isCover ? <Text style={styles.dim}>★ Titulná fotka výletu</Text> : null}
         {viewable && day ? (
           <Button title="Titulná fotka dňa" icon="image-outline" small variant="ghost" onPress={() => void setDayCover()} tint="#ffe3c2" />
         ) : null}
         <View style={{ flex: 1 }} />
-        <IconButton
-          icon="trash-outline"
-          label="Odstrániť z výletu"
-          onPress={remove}
-          color="#ffb4b4"
-          background="rgba(255,255,255,0.12)"
-          size={18}
-        />
+        {mayRemove ? (
+          <IconButton
+            icon="trash-outline"
+            label="Odstrániť z výletu"
+            onPress={remove}
+            color="#ffb4b4"
+            background="rgba(255,255,255,0.12)"
+            size={18}
+          />
+        ) : (
+          <Text style={styles.dim}>Odstrániť to môže len {by && own.isAccount(by.id) ? by.name : 'správca'}</Text>
+        )}
       </View>
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
       <LocationPicker

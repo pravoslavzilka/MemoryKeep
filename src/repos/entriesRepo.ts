@@ -5,6 +5,7 @@ import { toGeoPoint } from '../domain/geo';
 import type { Entry, GeoPoint, ISOInstant, UUID } from '../domain/types';
 import { NotFoundError, ValidationError, type RepoContext } from './context';
 import { checkMember } from './memberCheck';
+import { assertCanChange, ownerFor } from './ownership';
 import { normInstant, normLocation, normTzOffset } from './validate';
 
 export interface NewEntry {
@@ -113,7 +114,7 @@ export function createEntriesRepo(ctx: RepoContext) {
         lat: location?.lat ?? null,
         lon: location?.lon ?? null,
         mediaIds: await checkMedia(input.tripId, input.mediaIds ?? []),
-        authorId: await checkMember(db, input.authorId),
+        authorId: await checkMember(db, ownerFor(ctx, input.authorId)),
       };
       // E2E: body is encrypted with the trip key.
       await db.insert(entries).values(row);
@@ -123,6 +124,7 @@ export function createEntriesRepo(ctx: RepoContext) {
 
     async update(id: UUID, patch: EntryPatch): Promise<Entry> {
       const current = await mustGet(id);
+      assertCanChange(ctx, current.authorId, 'note');
       const set: Partial<EntryRow> = { updatedAt: ctx.clock() };
       if (patch.body !== undefined) set.body = patch.body;
       if (patch.happenedAt !== undefined) set.happenedAt = normInstant(patch.happenedAt);
@@ -133,7 +135,8 @@ export function createEntriesRepo(ctx: RepoContext) {
         set.lon = loc?.lon ?? null;
       }
       if (patch.mediaIds !== undefined) set.mediaIds = await checkMedia(current.tripId, patch.mediaIds);
-      if (patch.authorId !== undefined) set.authorId = await checkMember(db, patch.authorId);
+      // With sign-in on the author is the account and stays so.
+      if (patch.authorId !== undefined && !ctx.actor?.()) set.authorId = await checkMember(db, patch.authorId);
       await db.update(entries).set(set).where(eq(entries.id, id));
       ctx.events.emit({ topic: 'entries', tripId: current.tripId, id });
       return mustGet(id);
@@ -141,6 +144,7 @@ export function createEntriesRepo(ctx: RepoContext) {
 
     async softDelete(id: UUID): Promise<void> {
       const e = await mustGet(id);
+      assertCanChange(ctx, e.authorId, 'note');
       const now = ctx.clock();
       await db.update(entries).set({ deletedAt: now, updatedAt: now }).where(eq(entries.id, id));
       ctx.events.emit({ topic: 'entries', tripId: e.tripId, id });

@@ -4,6 +4,7 @@ import { dayPosts, trips } from '../db/schema';
 import type { DayPost, ISODate, UUID } from '../domain/types';
 import { NotFoundError, ValidationError, type RepoContext } from './context';
 import { checkMember } from './memberCheck';
+import { assertCanChange, ownerFor } from './ownership';
 import { mustDay } from './validate';
 
 export interface NewDayPost {
@@ -86,7 +87,7 @@ export function createBoardRepo(ctx: RepoContext) {
         deletedAt: null,
         tripId: input.tripId,
         day: mustDay(input.day),
-        authorId: await checkMember(db, input.authorId),
+        authorId: await checkMember(db, ownerFor(ctx, input.authorId)),
         body: cleanBody(input.body),
       };
       await db.insert(dayPosts).values(row);
@@ -96,6 +97,7 @@ export function createBoardRepo(ctx: RepoContext) {
 
     async update(id: UUID, body: string): Promise<DayPost> {
       const p = await mustGet(id);
+      assertCanChange(ctx, p.authorId, 'post');
       await db
         .update(dayPosts)
         .set({ body: cleanBody(body), updatedAt: ctx.clock() })
@@ -106,6 +108,7 @@ export function createBoardRepo(ctx: RepoContext) {
 
     async softDelete(id: UUID): Promise<void> {
       const p = await mustGet(id);
+      assertCanChange(ctx, p.authorId, 'post');
       const now = ctx.clock();
       await db.update(dayPosts).set({ deletedAt: now, updatedAt: now }).where(eq(dayPosts.id, id));
       ctx.events.emit({ topic: 'board', tripId: p.tripId, id });

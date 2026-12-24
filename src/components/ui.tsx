@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ComponentRef, ReactNode, Ref } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { colors, fonts, radius, shadow, type } from '@/theme';
@@ -126,8 +126,15 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-export function Input(props: TextInputProps) {
-  return <TextInput placeholderTextColor="#9a9da3" {...props} style={[styles.input, props.multiline && styles.multiline, props.style]} />;
+export function Input({ ref, ...props }: TextInputProps & { ref?: Ref<ComponentRef<typeof TextInput>> }) {
+  return (
+    <TextInput
+      ref={ref}
+      placeholderTextColor="#9a9da3"
+      {...props}
+      style={[styles.input, props.multiline && styles.multiline, props.style]}
+    />
+  );
 }
 
 export function SectionTitle({ children, right, icon }: { children: ReactNode; right?: ReactNode; icon?: IconName }) {

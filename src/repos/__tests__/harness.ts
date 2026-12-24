@@ -6,11 +6,12 @@ import { createDb, type SqlExecutor } from '../../db/driver';
 import { runMigrations } from '../../db/migrate';
 import migrations from '../../db/migrations/migrations';
 import { createMemoryFileStore } from '../../storage/memoryFileStore';
+import type { Actor } from '../context';
 import { createRepos } from '../createRepos';
 import { createChangeEmitter, type Change } from '../events';
 
 /** Fresh in-memory DB with real migrations + the same Drizzle proxy path the app uses. */
-export async function setup() {
+export async function setup(opts: { actor?: () => Actor | null } = {}) {
   const sqlite = new Database(':memory:');
   sqlite.pragma('foreign_keys = ON');
   const exec: SqlExecutor = async (sql, params, method) => {
@@ -34,7 +35,7 @@ export async function setup() {
   events.subscribe((c) => changes.push(c));
 
   const files = createMemoryFileStore();
-  const repos = createRepos({ db: createDb(exec), files, events, clock, newId: randomUUID });
+  const repos = createRepos({ db: createDb(exec), files, events, clock, newId: randomUUID, actor: opts.actor });
   return { ...repos, files, changes, sqlite, exec };
 }
 

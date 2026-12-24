@@ -18,6 +18,7 @@ import { localTime } from '@/domain/time';
 import { boundsOf, buildTimeline, filterTimeline } from '@/domain/timeline';
 import type { Entry, Media, Person, UUID } from '@/domain/types';
 import { useMembers } from '@/hooks/useMembers';
+import { useOwnership } from '@/hooks/useOwnership';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { getRepos } from '@/repos';
 import { colors, dayColor, fonts, radius, shadow } from '@/theme';
@@ -46,6 +47,7 @@ export default function DayScreen() {
   }, [mapBig]);
   const [choosingCover, setChoosingCover] = useState(false);
   const { members, meId, byId } = useMembers();
+  const own = useOwnership();
 
   const { data } = useRepoQuery(
     async ({ tripsRepo, mediaRepo, entriesRepo, songsRepo, daysRepo }) => {
@@ -245,7 +247,13 @@ export default function DayScreen() {
     ) : (
       <View style={[styles.grid, { gap: GAP }]}>
         {media.map((m) => (
-          <MediaThumb key={m.id} media={m} size={tile} onPress={() => openMedia(m.id)} />
+          <MediaThumb
+            key={m.id}
+            media={m}
+            size={tile}
+            onPress={() => openMedia(m.id)}
+            by={m.addedById ? byId.get(m.addedById) : undefined}
+          />
         ))}
       </View>
     );
@@ -273,7 +281,12 @@ export default function DayScreen() {
       <SectionTitle icon="musical-notes">{`Piesne (${data.songs.length})`}</SectionTitle>
       <View style={styles.songsCard}>
         {data.songs.length ? (
-          <SongList songs={data.songs} byId={byId} onRemove={(s) => void getRepos().songsRepo.softDelete(s.id)} />
+          <SongList
+            songs={data.songs}
+            byId={byId}
+            onRemove={(s) => void getRepos().songsRepo.softDelete(s.id)}
+            canRemove={(s) => own.canChange(s.addedById)}
+          />
         ) : (
           <Text style={styles.muted}>Čo ste v tento deň počúvali?</Text>
         )}

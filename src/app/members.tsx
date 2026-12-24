@@ -3,11 +3,12 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/members/Avatar';
-import { Button, Chip, IconButton, Input, SectionTitle, ui } from '@/components/ui';
+import { Button, Chip, Icon, IconButton, Input, SectionTitle, ui } from '@/components/ui';
 import { plural } from '@/domain/format';
 import { MEMBER_COLORS } from '@/domain/members';
 import type { Person } from '@/domain/types';
 import { useMembers } from '@/hooks/useMembers';
+import { useOwnership } from '@/hooks/useOwnership';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { confirm, notify } from '@/lib/confirm';
 import { getRepos } from '@/repos';
@@ -23,6 +24,7 @@ interface Totals {
 
 export default function MembersScreen() {
   const { members, meId } = useMembers();
+  const own = useOwnership();
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +58,7 @@ export default function MembersScreen() {
       if (existing) return setError(`${existing.name} už je členom.`);
       const p = await peopleRepo.create(name);
       // The first member added is most likely the person holding the device.
-      if (!meId && members.length === 0) await settingsRepo.setCurrentMemberId(p.id);
+      if (!meId && members.length === 0 && !own.signedIn) await settingsRepo.setCurrentMemberId(p.id);
       setName('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -67,15 +69,19 @@ export default function MembersScreen() {
     <ScrollView contentContainerStyle={ui.page} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: 'Členovia' }} />
       <Text style={ui.muted}>
-        Všetci, s ktorými cestujete. Členov môžete pridať k výletom a pri fotkách, poznámkach, miestach a piesňach uvidíte, kto ich pridal.
+        {own.signedIn
+          ? 'Všetci, s ktorými cestujete. Členov s účtom zakladá správca; pri fotkách, poznámkach, miestach a piesňach uvidíte, kto ich pridal.'
+          : 'Všetci, s ktorými cestujete. Členov môžete pridať k výletom a pri fotkách, poznámkach, miestach a piesňach uvidíte, kto ich pridal.'}
       </Text>
 
-      <View style={ui.row}>
-        <View style={{ flex: 1 }}>
-          <Input value={name} onChangeText={setName} placeholder="Meno, napr. Anna" onSubmitEditing={add} returnKeyType="done" />
+      {own.isAdmin ? (
+        <View style={ui.row}>
+          <View style={{ flex: 1 }}>
+            <Input value={name} onChangeText={setName} placeholder="Meno, napr. Anna" onSubmitEditing={add} returnKeyType="done" />
+          </View>
+          <Button title="Pridať člena" icon="person-add-outline" variant="primary" onPress={add} disabled={!name.trim()} />
         </View>
-        <Button title="Pridať člena" icon="person-add-outline" variant="primary" onPress={add} disabled={!name.trim()} />
-      </View>
+      ) : null}
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
 
       <SectionTitle>{plural(members.length, 'member')}</SectionTitle>
@@ -94,6 +100,10 @@ export default function MembersScreen() {
 }
 
 function MemberRow({ person, isMe, totals }: { person: Person; isMe: boolean; totals: Totals | undefined }) {
+  const own = useOwnership();
+  const account = own.isAccount(person.id);
+  // Signed in: account names come from the server; only the admin edits names typed in before sign-in.
+  const mayEdit = !own.signedIn || (own.isAdmin && !account);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(person.name);
   const { peopleRepo, settingsRepo } = getRepos();
@@ -142,16 +152,18 @@ function MemberRow({ person, isMe, totals }: { person: Person; isMe: boolean; to
           ) : (
             <Text style={styles.name}>
               {person.name}
-              {isMe ? <Text style={styles.me}> · vy na tomto zariadení</Text> : null}
+              {isMe ? <Text style={styles.me}>{own.signedIn ? ' · vy' : ' · vy na tomto zariadení'}</Text> : null}
             </Text>
           )}
           <Text style={ui.small}>{summary}</Text>
         </View>
         {editing ? (
           <Button title="Uložiť" small variant="primary" onPress={save} />
-        ) : (
+        ) : mayEdit ? (
           <IconButton icon="pencil-outline" label={`Upraviť: ${person.name}`} onPress={() => setEditing(true)} size={18} />
-        )}
+        ) : account ? (
+          <Icon name="shield-checkmark-outline" size={18} color={colors.muted} />
+        ) : null}
       </View>
       {editing ? (
         <View style={styles.colors}>
@@ -167,11 +179,13 @@ function MemberRow({ person, isMe, totals }: { person: Person; isMe: boolean; to
         </View>
       ) : null}
       <View style={ui.row}>
-        <Chip
-          label={isMe ? '✓ To som ja' : 'To som ja'}
-          active={isMe}
-          onPress={() => void settingsRepo.setCurrentMemberId(isMe ? null : person.id)}
-        />
+        {own.signedIn ? null : (
+          <Chip
+            label={isMe ? '✓ To som ja' : 'To som ja'}
+            active={isMe}
+            onPress={() => void settingsRepo.setCurrentMemberId(isMe ? null : person.id)}
+          />
+        )}
         <View style={{ flex: 1 }} />
         {editing ? <Button title="Odstrániť člena" icon="trash-outline" small variant="danger" onPress={remove} /> : null}
       </View>

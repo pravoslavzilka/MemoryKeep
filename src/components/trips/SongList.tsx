@@ -13,6 +13,7 @@ export function SongList({
   byId,
   showDay,
   onRemove,
+  canRemove,
   limit,
 }: {
   songs: Song[];
@@ -20,6 +21,8 @@ export function SongList({
   /** Show the day each song belongs to. */
   showDay?: boolean;
   onRemove?: (song: Song) => void;
+  /** Which songs this person may remove (default: all). */
+  canRemove?: (song: Song) => boolean;
   /** Show at most this many, with "+N more". */
   limit?: number;
 }) {
@@ -53,7 +56,7 @@ export function SongList({
                 <Icon name="play" size={14} color="#fff" />
               </Pressable>
             ) : null}
-            {onRemove ? (
+            {onRemove && (canRemove?.(s) ?? true) ? (
               <Pressable onPress={() => onRemove(s)} hitSlop={8} accessibilityLabel={`Odstrániť ${s.title}`}>
                 <Icon name="close" size={18} color={colors.muted} />
               </Pressable>

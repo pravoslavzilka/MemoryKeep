@@ -13,6 +13,7 @@ import { formatCoord, formatMoment, plural } from '@/domain/format';
 import { localDay } from '@/domain/time';
 import { buildTimeline } from '@/domain/timeline';
 import { useMembers } from '@/hooks/useMembers';
+import { useOwnership } from '@/hooks/useOwnership';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { colors, dayColor, fonts, radius, shadow } from '@/theme';
 
@@ -50,6 +51,7 @@ export default function NoteView() {
   const cols = cardWidth > 500 ? 4 : 3;
   const tile = Math.floor((cardWidth - 40 - 8 * (cols - 1)) / cols);
 
+  const own = useOwnership();
   if (!data) return <View style={styles.backdrop} />;
   const { entry } = data;
   const author = entry?.authorId ? byId.get(entry.authorId) : undefined;
@@ -133,12 +135,14 @@ export default function NoteView() {
               ) : null}
 
               <View style={styles.actions}>
-                <Button
-                  title="Upraviť poznámku"
-                  icon="create-outline"
-                  variant="primary"
-                  onPress={() => router.push({ pathname: '/trips/[tripId]/entries/[entryId]', params: { tripId, entryId } })}
-                />
+                {own.canChange(entry?.authorId ?? null) ? (
+                  <Button
+                    title="Upraviť poznámku"
+                    icon="create-outline"
+                    variant="primary"
+                    onPress={() => router.push({ pathname: '/trips/[tripId]/entries/[entryId]', params: { tripId, entryId } })}
+                  />
+                ) : null}
                 {day ? (
                   <Button
                     title="Otvoriť deň"

@@ -108,4 +108,40 @@ the photos.
 
 ### Schema changes
 Edit `src/db/schema.ts`, then `npm run db:generate` and commit the new migration.
-# MemoryKeep
+
+### Sign-in and encryption (`src/crypto/`, `src/auth/`)
+With `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` set (Vercel, or `.env.local`
+locally), the app opens on a login screen and nothing else renders until the account is unlocked.
+Without them a development build runs local-only; a production build refuses to start.
+
+- **One password does both.** Argon2id (64 MiB, 3 passes) turns username + password into a master key,
+  split into the Supabase password (`mk1.…`) and a key-encryption key that never leaves the device.
+  The server never sees the real password.
+- **Account keys.** Each member has an X25519 key pair. The secret key is stored on the server only
+  wrapped: once under the password, once under the recovery code (`supabase/migrations/`).
+- **Formats** (all start with a version byte): records and wrapped keys are XChaCha20-Poly1305 with the
+  record's place as associated data; trip keys go to each member as sealed boxes; files are libsodium
+  secretstream in 1 MiB chunks. libsodium returns `false` on a forged chunk instead of throwing:
+  `decryptFile` checks it, and tests cover tampering, truncation and swapped chunks.
+- **Remember me** (web): the secret key is kept encrypted with a non-extractable WebCrypto key in
+  IndexedDB. Signing out deletes it. Signing out does **not** wipe the local database yet, because
+  it is still the only copy of the data (`// SYNC:` in `src/auth/session.ts`).
+
+**Who may remove what.** When you're signed in, your account is "me": everything you add is labelled
+with your name (a face on each photo tile) and that label can't be changed. Only the person who added a
+photo, video, note or song can remove it, and only a note's author can edit it. Only the admin can delete a
+whole trip or a member, and only the admin can tidy up or relabel things added before sign-in existed. The
+repositories enforce this (`src/repos/ownership.ts`), so a hidden button isn't the only protection; the
+server will apply the same rule with row-level security once data syncs.
+
+**Admin: members.** Run the SQL in `supabase/migrations/` once in the Supabase SQL editor. Then, on your
+own computer (the leading space keeps the secret key out of the shell history):
+
+```sh
+ SUPABASE_SECRET_KEY=sb_secret_… npm run member:create -- --username anna --name "Anna Nováková"
+ SUPABASE_SECRET_KEY=sb_secret_… npm run member:reset -- --username anna --recovery "XXXX-XXXX-…"
+```
+
+`member:create` generates a password and a recovery code and saves the printable sheet to
+`secrets/members/` (git-ignored). Add `--admin` for yourself, or `--password …` to pick one.
+`member:reset` sets a new password from the recovery code; the member keeps all their keys.

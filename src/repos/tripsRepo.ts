@@ -5,6 +5,7 @@ import { centroid } from '../domain/geo';
 import { boundsOf } from '../domain/timeline';
 import type { GeoPoint, ISODate, ISOInstant, Trip, TripFact, UUID } from '../domain/types';
 import { NotFoundError, ValidationError, type RepoContext } from './context';
+import { assertAdmin } from './ownership';
 import { normDate, normIcon } from './validate';
 
 export interface NewTrip {
@@ -248,6 +249,8 @@ export function createTripsRepo(ctx: RepoContext) {
     /** Soft-deletes the trip; its media and entries become unreachable with it. */
     async softDelete(id: UUID): Promise<void> {
       await mustGet(id);
+      // A trip holds everyone's photos, so with sign-in on only the admin can delete it.
+      assertAdmin(ctx, 'delete a trip');
       const now = ctx.clock();
       await db.update(trips).set({ deletedAt: now, updatedAt: now }).where(eq(trips.id, id));
       ctx.events.emit({ topic: 'trips', tripId: id, id });

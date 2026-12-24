@@ -6,6 +6,7 @@ import { TripFormFields, useTripForm } from '@/components/TripForm';
 import { Button, Chip, Field, IconButton, Input, SectionTitle, ui } from '@/components/ui';
 import { centroid } from '@/domain/geo';
 import type { GeoPoint, Person, Trip, TripFact } from '@/domain/types';
+import { useOwnership } from '@/hooks/useOwnership';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { confirm } from '@/lib/confirm';
 import { getRepos } from '@/repos';
@@ -31,6 +32,7 @@ export default function EditTrip() {
 
 function EditTripForm({ trip, people, everyone, center }: { trip: Trip; people: Person[]; everyone: Person[]; center: GeoPoint | null }) {
   const tripId = trip.id;
+  const own = useOwnership();
   const [form, setForm] = useTripForm({
     title: trip.title,
     startDate: trip.startDate ?? '',
@@ -151,7 +153,7 @@ function EditTripForm({ trip, people, everyone, center }: { trip: Trip; people: 
 
       {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
       <Button title="Uložiť" icon="checkmark" variant="primary" onPress={save} busy={busy} disabled={!form.title.trim()} />
-      <Button title="Vymazať výlet" icon="trash-outline" variant="danger" onPress={remove} />
+      {own.isAdmin ? <Button title="Vymazať výlet" icon="trash-outline" variant="danger" onPress={remove} /> : null}
     </ScrollView>
   );
 }

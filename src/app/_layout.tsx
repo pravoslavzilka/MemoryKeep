@@ -4,8 +4,10 @@ import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-nativ
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { restoreSession, useAuth } from '@/auth/session';
+import { LoginScreen } from '@/components/auth/LoginScreen';
 import { repairHeicPhotos } from '@/media/importQueue';
-import { initRepos } from '@/repos';
+import { getRepos, initRepos } from '@/repos';
 import { colors, fonts } from '@/theme';
 
 /** On web the DB file can only be held by one tab (OPFS access handle). */
@@ -15,10 +17,29 @@ function isOpenElsewhere(e: Error): boolean {
 
 export default function RootLayout() {
   const [state, setState] = useState<'loading' | 'ready' | Error>('loading');
+  const auth = useAuth((s) => s.status);
+  const profiles = useAuth((s) => s.profiles);
+  // Accounts become people (same id) before any screen shows, so "added by" always has a name.
+  const [peopleFor, setPeopleFor] = useState<typeof profiles | null>(null);
+  useEffect(() => {
+    if (state !== 'ready' || auth !== 'unlocked') return;
+    let live = true;
+    getRepos()
+      .peopleRepo.upsertAccounts(profiles.map((p) => ({ id: p.userId, name: p.displayName })))
+      .catch((e: unknown) => console.error(e))
+      .finally(() => live && setPeopleFor(profiles));
+    return () => {
+      live = false;
+    };
+  }, [state, auth, profiles]);
 
   useEffect(() => {
     // The app is in Slovak: lets the browser use Slovak for date pickers, spelling and screen readers.
     if (Platform.OS === 'web') document.documentElement.lang = 'sk';
+    void restoreSession().catch((e: unknown) => {
+      console.error(e);
+      useAuth.setState({ status: 'locked', account: null });
+    });
     initRepos().then(
       () => {
         setState('ready');
@@ -29,7 +50,15 @@ export default function RootLayout() {
     );
   }, []);
 
-  if (state === 'loading') {
+  if (auth === 'misconfigured') {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>Aplikácia nie je nastavená</Text>
+        <Text style={styles.detail}>Chýba adresa servera. Správca musí doplniť nastavenia a nasadiť ju znova.</Text>
+      </View>
+    );
+  }
+  if (state === 'loading' || auth === 'checking' || (auth === 'unlocked' && state === 'ready' && peopleFor !== profiles)) {
     return (
       <View style={styles.center}>
         <ActivityIndicator />
@@ -51,6 +80,15 @@ export default function RootLayout() {
           </>
         )}
       </View>
+    );
+  }
+  // Locked: only the login screen exists. No route renders, so a deep link can't show anything;
+  // after unlocking, the same URL opens.
+  if (auth === 'locked') {
+    return (
+      <SafeAreaProvider>
+        <LoginScreen />
+      </SafeAreaProvider>
     );
   }
   return (
