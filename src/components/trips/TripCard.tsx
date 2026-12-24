@@ -9,25 +9,63 @@ import { useMediaUrl } from '@/hooks/useMediaUrl';
 import { colors, fonts, radius, shadow } from '@/theme';
 
 import { Avatar } from '../members/Avatar';
+import { FacePeek } from '../members/FacePile';
 import { Icon } from '../ui';
 
-/** "Photos: Anna 26, Bob 14 · Places: Anna 2 · Notes: Bob 1" */
-export function contributionText(contributions: Contribution[], byId: Map<string, Person>): string {
-  const part = (label: string, pick: (c: Contribution) => number) => {
-    const list = contributions
-      .filter((c) => pick(c) > 0 && byId.has(c.personId))
-      .sort((a, b) => pick(b) - pick(a))
-      .map((c) => `${byId.get(c.personId)!.name} ${pick(c)}`);
-    return list.length ? `${label}: ${list.join(', ')}` : null;
-  };
+/** "12 fotiek · 2 miesta · 1 poznámka": what one member added to a trip. */
+export function contributionLine(c: Contribution | undefined): string {
+  if (!c) return '';
   return [
-    part('Fotky', (c) => c.photos + c.videos),
-    part('Miesta', (c) => c.places),
-    part('Poznámky', (c) => c.notes),
-    part('Piesne', (c) => c.songs),
+    c.photos ? plural(c.photos, 'photo') : null,
+    c.videos ? plural(c.videos, 'video') : null,
+    c.places ? plural(c.places, 'place') : null,
+    c.notes ? plural(c.notes, 'note') : null,
+    c.songs ? plural(c.songs, 'song') : null,
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** A trip's members as faces; hover (or tap) shows each one's name and what they added. */
+export function TripPeoplePeek({
+  people,
+  contributions,
+  byId,
+  size,
+}: {
+  people: Person[];
+  contributions: Contribution[];
+  byId?: Map<string, Person>;
+  size?: number;
+}) {
+  // Everyone who was there, then anyone else who added something; busiest first.
+  const total = (id: string) => {
+    const c = contributions.find((x) => x.personId === id);
+    return c ? c.photos + c.videos + c.places + c.notes + c.songs : 0;
+  };
+  const others = contributions.flatMap((c) =>
+    people.some((p) => p.id === c.personId) || !byId?.has(c.personId) ? [] : [byId.get(c.personId)!],
+  );
+  const faces = [...people, ...others].sort((a, b) => total(b.id) - total(a.id));
+  return (
+    <FacePeek
+      people={faces}
+      size={size}
+      label="Kto tam bol a kto čo pridal"
+      detail={faces.map((p) => {
+        const line = contributionLine(contributions.find((c) => c.personId === p.id));
+        return (
+          <View key={p.id} style={styles.peekRow}>
+            <Avatar person={p} size={20} />
+            <Text style={styles.peekText} numberOfLines={2}>
+              <Text style={styles.peekName}>{p.name}</Text>
+              {line ? `  ${line}` : ''}
+            </Text>
+          </View>
+        );
+      })}
+    />
+  );
 }
 
 export function TripCard({
@@ -61,16 +99,18 @@ export function TripCard({
   ]
     .filter(Boolean)
     .join(' · ');
-  const added = byId ? contributionText(contributions, byId) : '';
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, compact && styles.compact, pressed && { opacity: 0.8 }]}
-      accessibilityRole="button"
-      accessibilityLabel={trip.title}
-    >
-      <View style={[styles.cover, compact && styles.coverCompact]}>
+    // The whole card opens the trip through a layer underneath, so the faces on top can be
+    // their own button (a button can't sit inside another one).
+    <View style={[styles.card, compact && styles.compact]}>
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [StyleSheet.absoluteFill, styles.press, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel={trip.title}
+      />
+      <View style={[styles.cover, compact && styles.coverCompact]} pointerEvents="none">
         {cover ? (
           <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
         ) : (
@@ -82,42 +122,34 @@ export function TripCard({
           </View>
         ) : null}
       </View>
-      <View style={styles.body}>
-        <Text style={styles.title} numberOfLines={1}>
-          {trip.title}
-        </Text>
-        {trip.place ? (
-          <View style={styles.placeRow}>
-            <Icon name="location-outline" size={14} color={colors.accent} />
-            <Text style={styles.place} numberOfLines={1}>
-              {trip.place}
-            </Text>
-          </View>
-        ) : null}
-        <Text style={styles.meta} numberOfLines={1}>
-          {[dates, counts || 'Zatiaľ bez fotiek', !summary.center && (summary.photoCount || summary.videoCount) ? 'nie je na mape' : null]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
-        {people && people.length ? (
-          <View style={styles.people}>
-            {people.map((p) => (
-              <View key={p.id} style={styles.person}>
-                <Avatar person={p} size={18} />
-                <Text style={styles.personName}>{p.name}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-        {added && !compact ? (
-          <Text style={styles.added} numberOfLines={2}>
-            {added}
+      <View style={styles.body} pointerEvents="box-none">
+        <View style={styles.text} pointerEvents="none">
+          <Text style={styles.title} numberOfLines={1}>
+            {trip.title}
           </Text>
+          {trip.place ? (
+            <View style={styles.placeRow}>
+              <Icon name="location-outline" size={14} color={colors.accent} />
+              <Text style={styles.place} numberOfLines={1}>
+                {trip.place}
+              </Text>
+            </View>
+          ) : null}
+          <Text style={styles.meta} numberOfLines={1}>
+            {[dates, counts || 'Zatiaľ bez fotiek', !summary.center && (summary.photoCount || summary.videoCount) ? 'nie je na mape' : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </View>
+        {(people && people.length) || contributions.length ? (
+          <TripPeoplePeek people={people ?? []} contributions={contributions} byId={byId} size={compact ? 22 : 24} />
         ) : null}
-        {children}
+        {children ? <View pointerEvents="none">{children}</View> : null}
       </View>
-      <Icon name="chevron-forward" size={18} color={colors.muted} />
-    </Pressable>
+      <View pointerEvents="none">
+        <Icon name="chevron-forward" size={18} color={colors.muted} />
+      </View>
+    </View>
   );
 }
 
@@ -157,13 +189,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconText: { fontSize: 17 },
-  body: { flex: 1, gap: 3 },
+  body: { flex: 1, gap: 6 },
+  text: { gap: 3 },
+  press: { borderRadius: radius.lg },
+  pressed: { backgroundColor: 'rgba(90,62,43,0.06)' },
   title: { fontSize: 20, fontWeight: '700', color: colors.text, fontFamily: fonts.serif },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   place: { fontSize: 15, color: colors.accent, fontWeight: '600', flexShrink: 1 },
   meta: { fontSize: 15, color: colors.muted },
-  people: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 1 },
-  person: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  personName: { fontSize: 15, color: colors.text, fontWeight: '500' },
-  added: { fontSize: 14, color: colors.muted },
+  peekRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  peekText: { flex: 1, fontSize: 14, color: colors.muted },
+  peekName: { fontSize: 15, fontWeight: '700', color: colors.text },
 });

@@ -11,6 +11,9 @@ import { MAP_STYLE_URL } from '@/config';
 import { labelsToGeoJSON, linesToGeoJSON, pinToGeoJSON, pointsToGeoJSON } from './geojson';
 import {
   CLUSTER_LAYER,
+  CLUSTER_MAX_ZOOM,
+  CLUSTER_RADIUS,
+  dayLayers,
   EMOJI_IMAGE_PREFIX,
   PRESSABLE_POINT_LAYERS,
   SOURCE,
@@ -86,14 +89,16 @@ export default function Map(props: MapProps) {
         type: 'geojson',
         data: pointsToGeoJSON(p.points ?? []),
         cluster: p.cluster ?? false,
-        clusterRadius: 40,
-        clusterMaxZoom: 16,
+        clusterRadius: CLUSTER_RADIUS,
+        clusterMaxZoom: CLUSTER_MAX_ZOOM,
       });
       for (const l of [...clusterLayers, ...pointLayers]) {
         map.addLayer({ ...l, source: SOURCE.points } as LayerSpecification);
       }
       map.addSource(SOURCE.labels, { type: 'geojson', data: labelsToGeoJSON(p.labels ?? []) });
       for (const l of labelLayers) map.addLayer({ ...l, source: SOURCE.labels } as LayerSpecification);
+      map.addSource(SOURCE.days, { type: 'geojson', data: pointsToGeoJSON(p.points ?? [], 'days') });
+      for (const l of dayLayers) map.addLayer({ ...l, source: SOURCE.days } as LayerSpecification);
       map.addSource(SOURCE.pin, { type: 'geojson', data: pinToGeoJSON(p.pin) });
       for (const l of pinLayers) map.addLayer({ ...l, source: SOURCE.pin } as LayerSpecification);
       loaded.current = true;
@@ -109,9 +114,17 @@ export default function Map(props: MapProps) {
       const [feature] = layers.length ? map.queryRenderedFeatures(e.point, { layers }) : [];
       if (feature?.layer.id === CLUSTER_LAYER) {
         const source = map.getSource(SOURCE.points) as GeoJSONSource;
-        const zoom = await source.getClusterExpansionZoom(feature.properties.cluster_id as number);
+        const id = feature.properties.cluster_id as number;
+        const zoom = await source.getClusterExpansionZoom(id);
+        const onGroup = latest.current.onClusterPress;
+        if (zoom > CLUSTER_MAX_ZOOM && onGroup) {
+          // Same spot: zooming won't split them, so hand the items over instead.
+          const leaves = await source.getClusterLeaves(id, 200, 0);
+          onGroup(leaves.map((f) => String(f.properties?.id)));
+          return;
+        }
         const [lng, lat] = (feature.geometry as Point).coordinates as [number, number];
-        map.easeTo({ center: [lng, lat], zoom: zoom + 0.5 });
+        map.easeTo({ center: [lng, lat], zoom: Math.min(zoom, CLUSTER_MAX_ZOOM + 1) + 0.5 });
         return;
       }
       if (feature) {
@@ -151,6 +164,7 @@ export default function Map(props: MapProps) {
     if (!map) return;
     const apply = () => {
       (map.getSource(SOURCE.points) as GeoJSONSource | undefined)?.setData(pointsToGeoJSON(points ?? []));
+      (map.getSource(SOURCE.days) as GeoJSONSource | undefined)?.setData(pointsToGeoJSON(points ?? [], 'days'));
       (map.getSource(SOURCE.lines) as GeoJSONSource | undefined)?.setData(linesToGeoJSON(lines ?? []));
       (map.getSource(SOURCE.labels) as GeoJSONSource | undefined)?.setData(labelsToGeoJSON(labels ?? []));
       (map.getSource(SOURCE.pin) as GeoJSONSource | undefined)?.setData(pinToGeoJSON(pin));
@@ -158,17 +172,6 @@ export default function Map(props: MapProps) {
     if (loaded.current) apply();
     else map.once('load', apply);
   }, [points, lines, labels, pin]);
-
-  // Clustering can be switched off later (e.g. while one trip is shown up close on the home map).
-  const cluster = props.cluster ?? false;
-  const [initialCluster] = useState(cluster);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const apply = () => void (map.getSource(SOURCE.points) as GeoJSONSource | undefined)?.setClusterOptions({ cluster });
-    if (loaded.current) apply();
-    else if (cluster !== initialCluster) map.once('load', apply);
-  }, [cluster, initialCluster]);
 
   // Re-fit when the viewport key changes (the constructor already applied the initial one).
   const vpKey = props.viewport?.key;

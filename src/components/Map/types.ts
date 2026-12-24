@@ -61,6 +61,8 @@ export interface MapProps {
   /** A single highlighted pin, e.g. in the location picker. */
   pin?: GeoPoint | null;
   onPointPress?: (id: string) => void;
+  /** A cluster of items at (almost) the same spot was tapped: zooming in can't separate them. */
+  onClusterPress?: (ids: string[]) => void;
   /** Tap on empty map. */
   onMapPress?: (point: GeoPoint) => void;
 }
