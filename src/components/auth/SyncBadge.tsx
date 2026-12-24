@@ -31,7 +31,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('sk-SK', { hour: 
 /** Cloud icon: sync state at a glance; tap for details, "sync now" and "keep the screen on". */
 export function SyncBadge({ background }: { background?: string }) {
   const signedIn = useAuth((s) => s.status === 'unlocked');
-  const { state, lastSyncAt, pendingUploads, problem, step } = useSync();
+  const { state, lastSyncAt, pendingUploads, problem, problems, step } = useSync();
   const busy = useUnsentWork();
   const keepOn = useKeepScreenOn((s) => s.on);
   const [open, setOpen] = useState(false);
@@ -65,7 +65,12 @@ export function SyncBadge({ background }: { background?: string }) {
             ) : null}
             {lastSyncAt ? <Text style={ui.muted}>Naposledy: {time(lastSyncAt)}</Text> : null}
             {pendingUploads ? <Text style={ui.muted}>Čaká na odoslanie: {plural(pendingUploads, 'photo')}</Text> : null}
-            {state === 'error' && problem ? <Text style={ui.muted}>Podrobnosti: {problem}</Text> : null}
+            {problem ? (
+              <Text style={styles.problem} selectable>
+                {state === 'error' ? 'Podrobnosti' : 'Minulé kolo'}: {problems > 1 ? `${problems} problémov, prvý: ` : ''}
+                {problem}
+              </Text>
+            ) : null}
 
             {busy ? (
               <>
@@ -95,6 +100,7 @@ const styles = StyleSheet.create({
   panel: { backgroundColor: colors.bg, borderRadius: 16, padding: 20, gap: 8, width: '100%', maxWidth: 420 },
   title: { fontFamily: fonts.serif, fontSize: 22, color: colors.text },
   state: { fontSize: 16, fontWeight: '600', color: colors.text },
+  problem: { color: colors.danger },
   warn: { color: colors.text, marginTop: 6 },
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 10, flexWrap: 'wrap' },
 });

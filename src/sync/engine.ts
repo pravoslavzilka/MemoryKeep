@@ -69,6 +69,7 @@ export interface SyncReport {
 /** Re-read this many versions before the cursor: another device's commit can land with a lower number. */
 const OVERLAP = 50;
 const PUSH_BATCH = 100;
+const VARIANT_RANK: Record<string, number> = { thumb: 0, preview: 1, original: 2 };
 /** Uploaded photos are published in groups this big while a long upload runs. */
 const PUBLISH_EVERY = 20;
 
@@ -288,7 +289,10 @@ export function createSyncEngine(deps: SyncDeps) {
     const out: { rec: LocalRecord; remote: RemoteRecordIn }[] = [];
     const files = dirty.filter((r) => r.kind === 'variant' && !r.deletedAt).length;
     let fileNo = 0;
-    for (const r of dirty.sort((a, b) => APPLY_ORDER.indexOf(a.kind) - APPLY_ORDER.indexOf(b.kind))) {
+    // Small files first (thumbnails, then previews, then originals): others see pictures sooner.
+    const sizeRank = (r: LocalRecord) => (r.kind === 'variant' ? (VARIANT_RANK[r.row.variant as string] ?? 3) : 0);
+    dirty.sort((a, b) => APPLY_ORDER.indexOf(a.kind) - APPLY_ORDER.indexOf(b.kind) || sizeRank(a) - sizeRank(b));
+    for (const r of dirty) {
       const payload: Payload = { v: 1, row: r.row };
       if (r.kind === 'variant' && !r.deletedAt) {
         deps.onStep?.('Šifrujem a nahrávam fotky', fileNo++, files);
