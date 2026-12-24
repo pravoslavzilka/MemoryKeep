@@ -15,8 +15,10 @@ interface SyncStatus {
   lastSyncAt: string | null;
   /** Files not uploaded yet (retried on the next round). */
   pendingUploads: number;
-  /** First problem of the last round, for the details popup. */
+  /** First problem of the last round, for the details popup (kept while the next round runs). */
   problem: string | null;
+  /** How many problems the last round had. */
+  problems: number;
   /** This device has changes or files that aren't on the server yet (closing the app would delay them). */
   unsent: boolean;
   /** What the current round is doing ("Šifrujem a nahrávam fotky"), with progress when known. */
@@ -28,6 +30,7 @@ export const useSync = create<SyncStatus>(() => ({
   lastSyncAt: null,
   pendingUploads: 0,
   problem: null,
+  problems: 0,
   unsent: false,
   step: null,
 }));
@@ -64,6 +67,7 @@ async function round(): Promise<void> {
       lastSyncAt: new Date().toISOString(),
       pendingUploads: report.pendingUploads,
       problem: report.errors[0] ?? null,
+      problems: report.errors.length,
       unsent: changedSinceStart || report.pendingUploads > 0 || failedPushes,
       step: null,
     });
@@ -73,6 +77,7 @@ async function round(): Promise<void> {
     useSync.setState({
       state: online() ? 'error' : 'offline',
       problem: e instanceof Error ? e.message : String(e),
+      problems: 1,
       step: null,
     });
   }
@@ -151,5 +156,5 @@ export function stopSync(): void {
   stopListening = null;
   engine = null;
   getSyncContext().setFetcher(null);
-  useSync.setState({ state: 'off', pendingUploads: 0, problem: null, unsent: false, step: null });
+  useSync.setState({ state: 'off', pendingUploads: 0, problem: null, problems: 0, unsent: false, step: null });
 }
