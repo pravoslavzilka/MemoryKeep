@@ -2,17 +2,6 @@
 -- E2E: the server stores only encrypted blobs. It sees which trip a record belongs to, its kind,
 -- its owner, its version and its size; never titles, notes, places, names or photos.
 
--- Helpers (security definer, so policies can use them without recursing into each other's RLS).
-create or replace function public.is_trip_member(t text) returns boolean
-  language sql stable security definer set search_path = public as $$
-    select exists (select 1 from trip_members where trip_id = t and user_id = auth.uid());
-  $$;
-
-create or replace function public.is_admin() returns boolean
-  language sql stable security definer set search_path = public as $$
-    select coalesce((select is_admin from profiles where user_id = auth.uid()), false);
-  $$;
-
 -- Trips: only an id and who created it.
 create table if not exists public.trips (
   id text primary key check (length(id) between 1 and 64),
@@ -54,6 +43,17 @@ create table if not exists public.files (
   bytes bigint not null check (bytes >= 0),
   created_at timestamptz not null default now()
 );
+
+-- Helpers (security definer, so policies can use them without recursing into each other's RLS).
+create or replace function public.is_trip_member(t text) returns boolean
+  language sql stable security definer set search_path = public as $$
+    select exists (select 1 from trip_members where trip_id = t and user_id = auth.uid());
+  $$;
+
+create or replace function public.is_admin() returns boolean
+  language sql stable security definer set search_path = public as $$
+    select coalesce((select is_admin from profiles where user_id = auth.uid()), false);
+  $$;
 
 -- Server-side rules no client can skip.
 create or replace function public.records_guard() returns trigger
