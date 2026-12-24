@@ -198,23 +198,26 @@ async function searchOwnIndex(base: string, query: string, signal?: AbortSignal)
   signal?.throwIfAborted();
   const whole = normalizeName(query.trim());
   const exact = (r: PlaceRow) => normalizeName(r[1]) === whole || (r[2] !== '' && normalizeName(r[2]) === whole);
-  return rows
-    .filter((r) => matchesQuery(words, r))
-    .sort((a, b) => Number(exact(b)) - Number(exact(a)) || b[8] - a[8])
-    .slice(0, 5)
-    .map(([id, name, sk, lat, lon, code, cc, a1]) => {
-      const region = index.admin1[`${cc}.${a1}`];
-      const detail = [FEATURE_LABELS[code], code === 'ADM1' ? null : region, code === 'PCLI' ? null : countryName(cc)]
-        .filter(Boolean)
-        .join(' · ');
-      return {
-        id: String(id),
-        name: sk || name,
-        detail,
-        center: { lat, lon },
-        bounds: padBounds([lon, lat, lon, lat], radiusKmFor(code)),
-      };
-    });
+  return (
+    rows
+      .filter((r) => matchesQuery(words, r))
+      // An exact name helps, but a well-known place still beats a hamlet with that exact name.
+      .sort((a, b) => b[8] + (exact(b) ? 15 : 0) - (a[8] + (exact(a) ? 15 : 0)))
+      .slice(0, 5)
+      .map(([id, name, sk, lat, lon, code, cc, a1]) => {
+        const region = index.admin1[`${cc}.${a1}`];
+        const detail = [FEATURE_LABELS[code], code === 'ADM1' ? null : region, code === 'PCLI' ? null : countryName(cc)]
+          .filter(Boolean)
+          .join(' · ');
+        return {
+          id: String(id),
+          name: sk || name,
+          detail,
+          center: { lat, lon },
+          bounds: padBounds([lon, lat, lon, lat], radiusKmFor(code)),
+        };
+      })
+  );
 }
 
 /** Nearest town or village to `point` (a bigger one wins when it is almost as near). */

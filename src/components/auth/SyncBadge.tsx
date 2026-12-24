@@ -1,9 +1,14 @@
+import { useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+
 import { useAuth } from '@/auth/session';
-import { IconButton, type IconName } from '@/components/ui';
+import { Button, IconButton, ui, type IconName } from '@/components/ui';
+
+import { KeepScreenOnRow } from './KeepScreenOnRow';
 import { plural } from '@/domain/format';
-import { notify } from '@/lib/confirm';
+import { useKeepScreenOn, useUnsentWork } from '@/sync/guards';
 import { syncNow, useSync, type SyncState } from '@/sync/runtime';
-import { colors } from '@/theme';
+import { colors, fonts } from '@/theme';
 
 const ICON: Record<SyncState, IconName> = {
   off: 'cloud-outline',
@@ -23,29 +28,67 @@ const LABEL: Record<SyncState, string> = {
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' });
 
-/** Cloud icon: sync state at a glance; tap for details and to sync now. Hidden when sign-in is off. */
+/** Cloud icon: sync state at a glance; tap for details, "sync now" and "keep the screen on". */
 export function SyncBadge({ background }: { background?: string }) {
   const signedIn = useAuth((s) => s.status === 'unlocked');
   const { state, lastSyncAt, pendingUploads, problem } = useSync();
+  const busy = useUnsentWork();
+  const keepOn = useKeepScreenOn((s) => s.on);
+  const [open, setOpen] = useState(false);
   if (!signedIn) return null;
-  const onPress = () => {
-    const lines = [
-      LABEL[state],
-      lastSyncAt ? `Naposledy: ${time(lastSyncAt)}` : null,
-      pendingUploads ? `Čaká na odoslanie: ${plural(pendingUploads, 'photo')}` : null,
-      state === 'error' && problem ? `Podrobnosti: ${problem}` : null,
-      'Fotky aj poznámky sa pred odoslaním šifrujú v tomto zariadení.',
-    ];
-    notify('Synchronizácia', lines.filter(Boolean).join('\n'));
-    void syncNow();
-  };
+
+  const label = busy && state !== 'offline' && state !== 'error' ? 'Odosielam zmeny a fotky…' : LABEL[state];
+  const icon: IconName = busy && state !== 'offline' && state !== 'error' ? 'cloud-upload-outline' : ICON[state];
+
   return (
-    <IconButton
-      icon={ICON[state]}
-      label={LABEL[state]}
-      onPress={onPress}
-      background={background}
-      color={state === 'error' ? colors.danger : state === 'offline' ? colors.muted : colors.text}
-    />
+    <>
+      <IconButton
+        icon={keepOn ? 'sunny-outline' : icon}
+        label={label}
+        onPress={() => {
+          setOpen(true);
+          void syncNow();
+        }}
+        background={background}
+        color={state === 'error' ? colors.danger : state === 'offline' ? colors.muted : colors.text}
+      />
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Zavrieť">
+          <Pressable style={styles.panel} onPress={() => {}}>
+            <Text style={styles.title}>Synchronizácia</Text>
+            <Text style={styles.state}>{label}</Text>
+            {lastSyncAt ? <Text style={ui.muted}>Naposledy: {time(lastSyncAt)}</Text> : null}
+            {pendingUploads ? <Text style={ui.muted}>Čaká na odoslanie: {plural(pendingUploads, 'photo')}</Text> : null}
+            {state === 'error' && problem ? <Text style={ui.muted}>Podrobnosti: {problem}</Text> : null}
+
+            {busy ? (
+              <>
+                <Text style={styles.warn}>
+                  Nechajte aplikáciu otvorenú, kým sa všetko neodošle. Fotky sa šifrujú a nahrávajú priamo z tohto zariadenia.
+                </Text>
+                <KeepScreenOnRow />
+              </>
+            ) : (
+              <Text style={ui.muted}>Všetko z tohto zariadenia je na serveri. Aplikáciu môžete zavrieť.</Text>
+            )}
+
+            <Text style={[ui.muted, { marginTop: 4 }]}>Fotky aj poznámky sa pred odoslaním šifrujú v tomto zariadení.</Text>
+            <View style={styles.buttons}>
+              <Button title="Synchronizovať teraz" icon="sync-outline" onPress={() => void syncNow()} small />
+              <Button title="Zavrieť" variant="primary" onPress={() => setOpen(false)} small />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  panel: { backgroundColor: colors.bg, borderRadius: 16, padding: 20, gap: 8, width: '100%', maxWidth: 420 },
+  title: { fontFamily: fonts.serif, fontSize: 22, color: colors.text },
+  state: { fontSize: 16, fontWeight: '600', color: colors.text },
+  warn: { color: colors.text, marginTop: 6 },
+  buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 10, flexWrap: 'wrap' },
+});
