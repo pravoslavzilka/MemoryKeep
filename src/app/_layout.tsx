@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { restoreSession, useAuth } from '@/auth/session';
 import { LoginScreen } from '@/components/auth/LoginScreen';
+import { startSync, stopSync } from '@/sync/runtime';
 import { repairHeicPhotos } from '@/media/importQueue';
 import { getRepos, initRepos } from '@/repos';
 import { colors, fonts } from '@/theme';
@@ -19,19 +20,22 @@ export default function RootLayout() {
   const [state, setState] = useState<'loading' | 'ready' | Error>('loading');
   const auth = useAuth((s) => s.status);
   const profiles = useAuth((s) => s.profiles);
+  const accountId = useAuth((s) => s.account?.userId ?? null);
   // Accounts become people (same id) before any screen shows, so "added by" always has a name.
-  const [peopleFor, setPeopleFor] = useState<typeof profiles | null>(null);
+  // Remembered per account, so signing in as someone else waits again.
+  const [peopleFor, setPeopleFor] = useState<string | null>(null);
+  const peopleReady = accountId !== null && peopleFor === accountId;
   useEffect(() => {
-    if (state !== 'ready' || auth !== 'unlocked') return;
+    if (state !== 'ready' || auth !== 'unlocked' || !accountId) return;
     let live = true;
     getRepos()
       .peopleRepo.upsertAccounts(profiles.map((p) => ({ id: p.userId, name: p.displayName })))
       .catch((e: unknown) => console.error(e))
-      .finally(() => live && setPeopleFor(profiles));
+      .finally(() => live && setPeopleFor(accountId));
     return () => {
       live = false;
     };
-  }, [state, auth, profiles]);
+  }, [state, auth, profiles, accountId]);
 
   useEffect(() => {
     // The app is in Slovak: lets the browser use Slovak for date pickers, spelling and screen readers.
@@ -50,6 +54,12 @@ export default function RootLayout() {
     );
   }, []);
 
+  // Sync runs while unlocked, once accounts are people (photos need their uploader's name).
+  useEffect(() => {
+    if (auth === 'unlocked' && state === 'ready' && peopleReady) startSync();
+    else if (auth !== 'unlocked') stopSync();
+  }, [auth, state, peopleReady]);
+
   if (auth === 'misconfigured') {
     return (
       <View style={styles.center}>
@@ -58,7 +68,7 @@ export default function RootLayout() {
       </View>
     );
   }
-  if (state === 'loading' || auth === 'checking' || (auth === 'unlocked' && state === 'ready' && peopleFor !== profiles)) {
+  if (state === 'loading' || auth === 'checking' || (auth === 'unlocked' && state === 'ready' && !peopleReady)) {
     return (
       <View style={styles.center}>
         <ActivityIndicator />

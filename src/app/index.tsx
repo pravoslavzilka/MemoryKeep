@@ -9,6 +9,7 @@ import { SearchResults } from '@/components/home/SearchResults';
 import { StatsPanel } from '@/components/home/StatsPanel';
 import { clampPadding, Map, type MapPoint, type MapViewport } from '@/components/Map';
 import { AccountButton } from '@/components/auth/AccountButton';
+import { SyncBadge } from '@/components/auth/SyncBadge';
 import { MemberChip } from '@/components/members/Avatar';
 import { TripCard } from '@/components/trips/TripCard';
 import { buildTripMap, dayOfPin } from '@/components/trips/tripMap';
@@ -440,6 +441,7 @@ export default function HomeMap() {
                 <View style={styles.brandRow}>
                   <Text style={styles.brand}>MemoryKeep</Text>
                   <IconButton icon="people-outline" label="Členovia" onPress={() => router.push('/members')} background={colors.card} />
+                  <SyncBadge background={colors.card} />
                   <AccountButton background={colors.card} />
                   <Button title="Nový výlet" icon="add" variant="primary" small onPress={() => router.push('/trips/new')} />
                 </View>
@@ -484,6 +486,7 @@ export default function HomeMap() {
         <View style={styles.topRow} pointerEvents="box-none">
           {searchBox}
           <IconButton icon="people-outline" label="Členovia" onPress={() => router.push('/members')} />
+          <SyncBadge />
           <AccountButton />
         </View>
         {filterChips}
