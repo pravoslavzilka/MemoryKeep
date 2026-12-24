@@ -31,7 +31,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('sk-SK', { hour: 
 /** Cloud icon: sync state at a glance; tap for details, "sync now" and "keep the screen on". */
 export function SyncBadge({ background }: { background?: string }) {
   const signedIn = useAuth((s) => s.status === 'unlocked');
-  const { state, lastSyncAt, pendingUploads, problem } = useSync();
+  const { state, lastSyncAt, pendingUploads, problem, step } = useSync();
   const busy = useUnsentWork();
   const keepOn = useKeepScreenOn((s) => s.on);
   const [open, setOpen] = useState(false);
@@ -57,6 +57,12 @@ export function SyncBadge({ background }: { background?: string }) {
           <Pressable style={styles.panel} onPress={() => {}}>
             <Text style={styles.title}>Synchronizácia</Text>
             <Text style={styles.state}>{label}</Text>
+            {state === 'syncing' && step ? (
+              <Text style={ui.muted}>
+                Práve: {step.text}
+                {step.total ? ` (${Math.min(step.done ?? 0, step.total) + 1} z ${step.total})` : ''}
+              </Text>
+            ) : null}
             {lastSyncAt ? <Text style={ui.muted}>Naposledy: {time(lastSyncAt)}</Text> : null}
             {pendingUploads ? <Text style={ui.muted}>Čaká na odoslanie: {plural(pendingUploads, 'photo')}</Text> : null}
             {state === 'error' && problem ? <Text style={ui.muted}>Podrobnosti: {problem}</Text> : null}
