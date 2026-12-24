@@ -14,7 +14,10 @@ export function createSyncedFileStore(local: FileStore) {
     let p = inflight.get(key);
     if (!p) {
       p = fetcher(key)
-        .catch(() => null)
+        .catch((e: unknown) => {
+          console.warn('[sync] download failed', key, e);
+          return null;
+        })
         .finally(() => inflight.delete(key));
       inflight.set(key, p);
     }

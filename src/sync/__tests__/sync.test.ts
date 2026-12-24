@@ -34,17 +34,21 @@ async function world() {
     const clock = () => new Date((last = Math.max(Date.now(), last + 1))).toISOString();
     const env = await setup({ actor: () => actor, clock });
     await env.peopleRepo.upsertAccounts(people.map((p) => ({ id: p.id, name: p.name })));
-    const engine = createSyncEngine({
-      db: createDb(env.exec),
-      files: env.files,
-      events: env.events,
-      remote: server.remoteFor(who.id),
-      me: { id: who.id, keys: who.keys },
-      profiles,
-      newId: randomUUID,
-      clock: () => new Date().toISOString(),
-    });
-    return { ...env, engine, sync: () => engine.syncOnce() };
+    const open = () =>
+      createSyncEngine({
+        db: createDb(env.exec),
+        files: env.files,
+        events: env.events,
+        remote: server.remoteFor(who.id),
+        me: { id: who.id, keys: who.keys },
+        profiles,
+        newId: randomUUID,
+        clock: () => new Date().toISOString(),
+      });
+    const engine = open();
+    /** Like reloading the app: a new engine that hasn't synced yet. */
+    const reopen = open;
+    return { ...env, engine, reopen, sync: () => engine.syncOnce() };
   }
   const [anna, bob, admin] = await Promise.all(people.map(device));
   return { server, anna: anna!, bob: bob!, admin: admin! };
@@ -150,6 +154,17 @@ describe('sync between members', () => {
     await bob.sync();
     await anna.sync();
     expect((await anna.mediaRepo.get(p.id))?.addedById).toBe(BOB);
+  });
+
+  it('a reopened app can show pictures before its first sync round', async () => {
+    const { anna, bob } = await world();
+    const trip = await anna.tripsRepo.create({ title: 'Bratislava' });
+    await anna.peopleRepo.addToTrip(trip.id, BOB);
+    const p = await photo(anna, trip.id, 'hrad');
+    await anna.sync();
+    await bob.sync();
+    const fresh = bob.reopen();
+    expect(await (await fresh.downloadFile(`media/${p.id}/thumb.jpg`))?.text()).toBe('thumb of hrad');
   });
 
   it('syncing again changes nothing', async () => {

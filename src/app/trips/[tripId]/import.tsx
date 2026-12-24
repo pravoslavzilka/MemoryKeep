@@ -7,6 +7,7 @@ import { MemberPicker } from '@/components/members/Avatar';
 import { Button, Empty, Field, Icon, type IconName, ui } from '@/components/ui';
 import { plural } from '@/domain/format';
 import { useMembers } from '@/hooks/useMembers';
+import { useOwnership } from '@/hooks/useOwnership';
 import { notify } from '@/lib/confirm';
 import { resetImport, resolveDuplicates, startImport, useImport, type ItemStatus } from '@/media/importQueue';
 import { pickMedia } from '@/media/pick';
@@ -29,6 +30,7 @@ export default function ImportScreen() {
   const state = useImport();
   const [picking, setPicking] = useState(false);
   const { members, meId } = useMembers();
+  const { signedIn } = useOwnership();
   // undefined = follow "me" (the member using this device) until someone else is chosen.
   const [by, setBy] = useState<string | null | undefined>(undefined);
   const addedBy = by === undefined ? meId : by;
@@ -59,7 +61,9 @@ export default function ImportScreen() {
     <View style={styles.root}>
       <Stack.Screen options={{ title: 'Import' }} />
       <View style={[ui.page, { paddingBottom: 8 }]}>
-        {members.length > 0 && !running ? (
+        {signedIn && !running ? (
+          <Text style={ui.muted}>Fotky a videá sa pridajú pod vaším menom. Odstrániť ich budete môcť len vy.</Text>
+        ) : members.length > 0 && !running ? (
           <Field label="Fotky od" hint="Kto nafotil tieto fotky a videá (zobrazí sa pri každej; dá sa neskôr zmeniť).">
             <MemberPicker members={members} value={addedBy} onChange={setBy} allowNone />
           </Field>

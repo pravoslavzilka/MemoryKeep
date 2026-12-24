@@ -89,7 +89,16 @@ export function createSyncEngine(deps: SyncDeps) {
         .concat(me.id),
     );
 
-  async function loadKeys(): Promise<void> {
+  let keysLoading: Promise<void> | null = null;
+  /** Trip keys as of now; concurrent callers share one request. */
+  function loadKeys(): Promise<void> {
+    keysLoading ??= fetchKeys().finally(() => {
+      keysLoading = null;
+    });
+    return keysLoading;
+  }
+
+  async function fetchKeys(): Promise<void> {
     for (const m of await remote.myMemberships()) {
       if (tripKeys.has(m.tripId)) continue;
       const s = await getSodium();
@@ -330,9 +339,12 @@ export function createSyncEngine(deps: SyncDeps) {
     /** Fetch, decrypt and store a file this device doesn't have yet. null if it isn't synced. */
     async downloadFile(storageKey: string): Promise<Blob | null> {
       const f = await db.select().from(syncFiles).where(eq(syncFiles.storageKey, storageKey)).get();
-      if (!f || !tripKeys.has(f.tripId)) return null;
+      if (!f) return null; // not a synced file (or not synced yet)
+      // Right after the app opens, pictures are asked for before the first sync round has the keys.
+      if (!tripKeys.has(f.tripId)) await loadKeys();
+      if (!tripKeys.has(f.tripId)) throw new Error(`no key for trip ${f.tripId}`);
       const [link] = await remote.fileLinks([{ op: 'get', tripId: f.tripId, key: f.remoteKey }]);
-      if (!link || 'error' in link) return null;
+      if (!link || 'error' in link) throw new Error(`download link: ${link && 'error' in link ? link.error : 'none'}`);
       const s = await getSodium();
       const bytes = await decryptFile(fromB64(s, f.fileKey), await remote.getFile(link.url), f.remoteKey);
       const blob = new Blob([new Uint8Array(bytes)], { type: f.mime });
