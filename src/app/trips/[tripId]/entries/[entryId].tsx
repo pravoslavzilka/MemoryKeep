@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { LocationPicker } from '@/components/LocationPicker';
 import { Markdown } from '@/components/Markdown';
-import { MemberPicker } from '@/components/members/Avatar';
+import { MemberChip, MemberPicker } from '@/components/members/Avatar';
 import { MediaThumb } from '@/components/MediaThumb';
 import { DateField, OffsetField, TimeField } from '@/components/DateField';
 import { Button, Chip, Field, Icon, IconButton, Input, SectionTitle, ui } from '@/components/ui';
@@ -13,6 +13,7 @@ import { centroid } from '@/domain/geo';
 import { formatOffset, localDay, localTime } from '@/domain/time';
 import type { Entry, GeoPoint, Media, Song } from '@/domain/types';
 import { useMembers } from '@/hooks/useMembers';
+import { useOwnership } from '@/hooks/useOwnership';
 import { useRepoQuery } from '@/hooks/useRepoQuery';
 import { confirm } from '@/lib/confirm';
 import { getRepos, type SongDraft } from '@/repos';
@@ -37,6 +38,7 @@ function parseOffset(text: string): number | null {
 export default function EntryEditor() {
   const { tripId, entryId, day } = useLocalSearchParams<{ tripId: string; entryId: string; day?: string }>();
   const isNew = entryId === 'new';
+  const own = useOwnership();
   const { data } = useRepoQuery(
     async ({ entriesRepo, mediaRepo, songsRepo }) => ({
       entry: isNew ? null : await entriesRepo.get(entryId),
@@ -50,6 +52,9 @@ export default function EntryEditor() {
 
   if (!data) return null;
   if (!isNew && !data.entry) return <Text style={{ padding: 24 }}>Táto poznámka už neexistuje.</Text>;
+  if (data.entry && !own.canChange(data.entry.authorId)) {
+    return <Text style={{ padding: 24 }}>Túto poznámku môže upraviť len ten, kto ju napísal.</Text>;
+  }
   return <EntryForm tripId={tripId} entry={data.entry} media={data.media} songs={data.songs} day={day ?? null} />;
 }
 
@@ -101,7 +106,8 @@ function EntryForm({
     initialSongs.map((x) => ({ id: x.id, title: x.title, artist: x.artist, url: x.url })),
   );
   const [song, setSong] = useState({ title: '', artist: '', url: '' });
-  const { members, meId } = useMembers();
+  const { members, meId, byId } = useMembers();
+  const { signedIn } = useOwnership();
   // New notes are written by "me" unless someone else is chosen.
   const [author, setAuthor] = useState<string | null | undefined>(entry ? entry.authorId : undefined);
   const authorId = author === undefined ? meId : author;
@@ -161,7 +167,12 @@ function EntryForm({
         />
       )}
 
-      {members.length ? (
+      {signedIn ? (
+        // Signed in: the note is yours, and stays yours.
+        <Field label="Napísal(a)">
+          <MemberChip person={(entry?.authorId ? byId.get(entry.authorId) : meId ? byId.get(meId) : null) ?? null} />
+        </Field>
+      ) : members.length ? (
         <Field label="Napísal(a)">
           <MemberPicker members={members} value={authorId} onChange={setAuthor} allowNone />
         </Field>

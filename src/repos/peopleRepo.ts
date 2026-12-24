@@ -3,7 +3,8 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { people, tripPeople, trips } from '../db/schema';
 import { memberColor } from '../domain/members';
 import type { Person, UUID } from '../domain/types';
-import { NotFoundError, ValidationError, type RepoContext } from './context';
+import { NotFoundError, PermissionError, ValidationError, type RepoContext } from './context';
+import { assertAdmin } from './ownership';
 
 type PersonRow = typeof people.$inferSelect;
 
@@ -131,9 +132,11 @@ export function createPeopleRepo(ctx: RepoContext) {
       return mustGet(id);
     },
 
-    /** Soft-deletes the person and their trip links. */
+    /** Soft-deletes the person and their trip links. Accounts can't be deleted here (the admin scripts do that). */
     async softDelete(id: UUID): Promise<void> {
       await mustGet(id);
+      if (ctx.actor?.()?.isAccount(id)) throw new PermissionError('Accounts are removed by the admin, not here');
+      assertAdmin(ctx, 'delete members');
       const now = ctx.clock();
       await db.update(people).set({ deletedAt: now, updatedAt: now }).where(eq(people.id, id));
       await db
@@ -141,6 +144,38 @@ export function createPeopleRepo(ctx: RepoContext) {
         .set({ deletedAt: now, updatedAt: now })
         .where(and(eq(tripPeople.personId, id), isNull(tripPeople.deletedAt)));
       ctx.events.emit({ topic: 'people', id });
+    },
+
+    /**
+     * Every account is also a person (same id), so photos and notes can name who added them.
+     * Called after sign-in with the accounts from the server; keeps names in step, never deletes.
+     */
+    async upsertAccounts(accounts: { id: UUID; name: string }[]): Promise<void> {
+      let changed = false;
+      for (const a of accounts) {
+        const name = cleanName(a.name);
+        const row = await db.select().from(people).where(eq(people.id, a.id)).get();
+        const now = ctx.clock();
+        if (!row) {
+          const count = await db
+            .select({ n: sql<number>`count(*)` })
+            .from(people)
+            .get();
+          await db.insert(people).values({
+            id: a.id,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+            name,
+            color: memberColor(Number(count?.n ?? 0)),
+          });
+          changed = true;
+        } else if (row.name !== name || row.deletedAt) {
+          await db.update(people).set({ name, deletedAt: null, updatedAt: now }).where(eq(people.id, a.id));
+          changed = true;
+        }
+      }
+      if (changed) ctx.events.emit({ topic: 'people' });
     },
 
     async listForTrip(tripId: UUID): Promise<Person[]> {

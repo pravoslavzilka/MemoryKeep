@@ -17,12 +17,60 @@ export type AuthStatus =
   | 'locked'
   | 'unlocked';
 
+/** A member account as everyone sees it (from `profiles`). */
+export interface Profile {
+  userId: string;
+  username: string;
+  displayName: string;
+  isAdmin: boolean;
+  publicKey: string;
+}
+
 interface AuthState {
   status: AuthStatus;
   account: Account | null;
+  /** All member accounts, me included. */
+  profiles: Profile[];
 }
 
-export const useAuth = create<AuthState>(() => ({ status: 'checking', account: null }));
+export const useAuth = create<AuthState>(() => ({ status: 'checking', account: null, profiles: [] }));
+
+const PROFILES_CACHE = 'mk.profiles';
+
+/** Everyone's public profile. Cached so a remembered session also works offline. */
+async function loadProfiles(me: Account): Promise<Profile[]> {
+  const res = await supabase?.from('profiles').select('user_id, username, display_name, is_admin, public_key');
+  if (res && !res.error && res.data) {
+    const list: Profile[] = res.data.map((r) => ({
+      userId: r.user_id as string,
+      username: r.username as string,
+      displayName: r.display_name as string,
+      isAdmin: r.is_admin as boolean,
+      publicKey: r.public_key as string,
+    }));
+    if (typeof localStorage !== 'undefined') localStorage.setItem(PROFILES_CACHE, JSON.stringify(list));
+    return list;
+  }
+  try {
+    const cached = typeof localStorage !== 'undefined' ? localStorage.getItem(PROFILES_CACHE) : null;
+    if (cached) return JSON.parse(cached) as Profile[];
+  } catch {
+    // fall through
+  }
+  return [{ ...me }];
+}
+
+/**
+ * The acting account for the repositories (who adds things, who may remove them).
+ * null = sign-in is off (local development): nothing is restricted.
+ */
+export function getActor(): { id: string; isAdmin: boolean; isAccount(id: string): boolean } | null {
+  const { status, account, profiles } = useAuth.getState();
+  if (status !== 'unlocked' || !account) return null;
+  const ids = new Set(profiles.map((p) => p.userId));
+  ids.add(account.userId);
+  return { id: account.userId, isAdmin: account.isAdmin, isAccount: (id) => ids.has(id) };
+}
 
 /**
  * The unlocked account keys. Kept outside the store on purpose (no devtools, no re-render copies).
@@ -43,16 +91,17 @@ export class AuthError extends Error {
   }
 }
 
-function setUnlocked(account: Account, k: AccountKeys) {
+async function setUnlocked(account: Account, k: AccountKeys) {
   keys = k;
-  useAuth.setState({ status: 'unlocked', account });
+  const profiles = await loadProfiles(account);
+  useAuth.setState({ status: 'unlocked', account, profiles });
 }
 
 async function lock() {
   const s = await getSodium();
   if (keys) s.memzero(keys.secretKey);
   keys = null;
-  useAuth.setState({ status: 'locked', account: null });
+  useAuth.setState({ status: 'locked', account: null, profiles: [] });
 }
 
 /** At start: reopen a remembered session, otherwise show the login screen. */
@@ -68,7 +117,7 @@ export async function restoreSession(): Promise<void> {
     const s = await getSodium();
     const publicKey = s.from_base64(remembered.account.publicKey, s.base64_variants.URLSAFE_NO_PADDING);
     if (s.memcmp(s.crypto_scalarmult_base(remembered.secretKey), publicKey)) {
-      setUnlocked(remembered.account, { publicKey, secretKey: remembered.secretKey });
+      await setUnlocked(remembered.account, { publicKey, secretKey: remembered.secretKey });
       return;
     }
   }
@@ -114,7 +163,7 @@ export async function signIn(usernameTyped: string, password: string, remember: 
     };
     if (remember) await saveRemembered(account, k.secretKey);
     else await forgetRemembered();
-    setUnlocked(account, k);
+    await setUnlocked(account, k);
   } catch (e) {
     await supabase.auth.signOut({ scope: 'local' });
     if (e instanceof AuthError) throw e;
@@ -128,6 +177,7 @@ export async function signOut(): Promise<void> {
   // SYNC: once trips are synced, sign out must also wipe the local database and cached files.
   // Not yet: today the local database is the only copy of the data.
   await forgetRemembered();
+  if (typeof localStorage !== 'undefined') localStorage.removeItem(PROFILES_CACHE);
   await supabase?.auth.signOut({ scope: 'local' });
   await lock();
 }

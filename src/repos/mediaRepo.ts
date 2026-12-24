@@ -16,8 +16,9 @@ import type {
 } from '../domain/types';
 import { extForMime, mediaStorageKey } from '../storage/keys';
 import type { FileSource } from '../storage/types';
-import { NotFoundError, ValidationError, type RepoContext } from './context';
+import { NotFoundError, PermissionError, ValidationError, type RepoContext } from './context';
 import { checkMember } from './memberCheck';
+import { assertCanChange, ownerFor } from './ownership';
 import { normInstant, normLocation, normTzOffset } from './validate';
 
 export interface NewMedia {
@@ -213,7 +214,7 @@ export function createMediaRepo(ctx: RepoContext) {
         durationS: input.durationS ?? null,
         bytes: input.bytes,
         caption: '',
-        addedById: await checkMember(db, input.addedById),
+        addedById: await checkMember(db, ownerFor(ctx, input.addedById)),
         locationSetById: null,
         status: 'importing',
         statusReason: null,
@@ -267,9 +268,17 @@ export function createMediaRepo(ctx: RepoContext) {
       });
     },
 
-    /** "Photo by": the member who took / added it (null = unknown). */
+    /**
+     * "Photo by": the member who took / added it (null = unknown).
+     * With sign-in on, only the admin can relabel photos from before sign-in; nobody can give theirs away.
+     */
     async setAddedBy(id: UUID, personId: UUID | null): Promise<Media> {
       const m = await mustGet(id);
+      const actor = ctx.actor?.();
+      if (actor && (m.addedById === actor.id ? personId !== actor.id : !actor.isAdmin)) {
+        throw new PermissionError('The uploader of a photo cannot be changed');
+      }
+      assertCanChange(ctx, m.addedById, 'photo');
       return write(id, m.tripId, { addedById: await checkMember(db, personId) });
     },
 
@@ -387,6 +396,7 @@ export function createMediaRepo(ctx: RepoContext) {
      */
     async softDelete(id: UUID): Promise<void> {
       const m = await mustGet(id);
+      assertCanChange(ctx, m.addedById, 'photo');
       const now = ctx.clock();
       await db.update(media).set({ deletedAt: now, updatedAt: now }).where(eq(media.id, id));
       await db

@@ -1,4 +1,5 @@
 // The app's single entry point to data. Screens import from here only.
+import { getActor } from '../auth/session';
 import { openAppDb } from '../db/client';
 import { newId } from '../domain/ids';
 import { nowIso } from '../domain/time';
@@ -12,7 +13,7 @@ let opening: Promise<Repos> | null = null;
 /** Opens the DB, runs migrations and builds the repositories (idempotent). */
 export function initRepos(): Promise<Repos> {
   opening ??= openAppDb().then((db) => {
-    repos = createRepos({ db, files: fileStore, events: createChangeEmitter(), clock: nowIso, newId });
+    repos = createRepos({ db, files: fileStore, events: createChangeEmitter(), clock: nowIso, newId, actor: getActor });
     return repos;
   });
   return opening;
@@ -31,4 +32,5 @@ export type { NewDayPost } from './boardRepo';
 export type { NewSong, SongDraft, SongPatch } from './songsRepo';
 export type { NewMedia, MediaMetadataPatch, VariantMeta } from './mediaRepo';
 export type { NewTrip, TripPatch, TripSummary } from './tripsRepo';
-export { NotFoundError, ValidationError } from './context';
+export { NotFoundError, PermissionError, ValidationError } from './context';
+export { canChange } from './ownership';

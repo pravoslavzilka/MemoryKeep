@@ -4,6 +4,7 @@ import { entries, songs, trips } from '../db/schema';
 import type { ISODate, Song, UUID } from '../domain/types';
 import { NotFoundError, ValidationError, type RepoContext } from './context';
 import { checkMember } from './memberCheck';
+import { assertCanChange, ownerFor } from './ownership';
 import { normDate } from './validate';
 
 export interface NewSong {
@@ -116,7 +117,7 @@ export function createSongsRepo(ctx: RepoContext) {
       title: cleanTitle(input.title),
       artist: cleanArtist(input.artist),
       url: cleanUrl(input.url),
-      addedById: await checkMember(db, input.addedById),
+      addedById: await checkMember(db, ownerFor(ctx, input.addedById)),
     };
     await db.insert(songs).values(row);
     ctx.events.emit({ topic: 'songs', tripId: row.tripId, id: row.id });
@@ -125,6 +126,12 @@ export function createSongsRepo(ctx: RepoContext) {
 
   async function update(id: UUID, patch: SongPatch): Promise<Song> {
     const s = await mustGet(id);
+    assertCanChange(ctx, s.addedById, 'song');
+    return updateRow(s, patch);
+  }
+
+  async function updateRow(s: Song, patch: SongPatch): Promise<Song> {
+    const id = s.id;
     await db
       .update(songs)
       .set({
@@ -141,6 +148,12 @@ export function createSongsRepo(ctx: RepoContext) {
 
   async function softDelete(id: UUID): Promise<void> {
     const s = await mustGet(id);
+    assertCanChange(ctx, s.addedById, 'song');
+    await removeRow(s);
+  }
+
+  async function removeRow(s: Song): Promise<void> {
+    const id = s.id;
     const now = ctx.clock();
     await db.update(songs).set({ deletedAt: now, updatedAt: now }).where(eq(songs.id, id));
     ctx.events.emit({ topic: 'songs', tripId: s.tripId, id });
@@ -183,11 +196,15 @@ export function createSongsRepo(ctx: RepoContext) {
       addedById: UUID | null = null,
     ): Promise<Song[]> {
       await checkEntry(tripId, entryId);
+      // A note's songs belong to the note: whoever may edit the note may change them.
+      const entry = await db.select({ authorId: entries.authorId }).from(entries).where(eq(entries.id, entryId)).get();
+      assertCanChange(ctx, entry?.authorId ?? null, 'note');
       const current = await listByEntry(entryId);
       const keep = new Set(drafts.flatMap((d) => (d.id ? [d.id] : [])));
-      for (const s of current) if (!keep.has(s.id)) await softDelete(s.id);
+      for (const s of current) if (!keep.has(s.id)) await removeRow(s);
       for (const d of drafts) {
-        if (d.id && current.some((s) => s.id === d.id)) await update(d.id, { title: d.title, artist: d.artist, url: d.url, day });
+        const existing = d.id ? current.find((s) => s.id === d.id) : undefined;
+        if (existing) await updateRow(existing, { title: d.title, artist: d.artist, url: d.url, day });
         else await create({ tripId, entryId, day, title: d.title, artist: d.artist, url: d.url, addedById });
       }
       return listByEntry(entryId);

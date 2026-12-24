@@ -10,6 +10,26 @@ export interface RepoContext {
   events: ChangeEmitter;
   clock: () => ISOInstant;
   newId: () => UUID;
+  /**
+   * Who is acting (the signed-in account). Missing or null = sign-in is off (local development, tests):
+   * then nothing is restricted.
+   */
+  actor?: () => Actor | null;
+}
+
+export interface Actor {
+  /** Account user id; also the id of that account's row in `people`. */
+  id: UUID;
+  isAdmin: boolean;
+  /** Is this person id a real account (vs. a name typed in before sign-in existed)? */
+  isAccount(personId: UUID): boolean;
+}
+
+export class PermissionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PermissionError';
+  }
 }
 
 export class NotFoundError extends Error {

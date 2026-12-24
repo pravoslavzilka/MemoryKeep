@@ -7,7 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { restoreSession, useAuth } from '@/auth/session';
 import { LoginScreen } from '@/components/auth/LoginScreen';
 import { repairHeicPhotos } from '@/media/importQueue';
-import { initRepos } from '@/repos';
+import { getRepos, initRepos } from '@/repos';
 import { colors, fonts } from '@/theme';
 
 /** On web the DB file can only be held by one tab (OPFS access handle). */
@@ -18,6 +18,20 @@ function isOpenElsewhere(e: Error): boolean {
 export default function RootLayout() {
   const [state, setState] = useState<'loading' | 'ready' | Error>('loading');
   const auth = useAuth((s) => s.status);
+  const profiles = useAuth((s) => s.profiles);
+  // Accounts become people (same id) before any screen shows, so "added by" always has a name.
+  const [peopleFor, setPeopleFor] = useState<typeof profiles | null>(null);
+  useEffect(() => {
+    if (state !== 'ready' || auth !== 'unlocked') return;
+    let live = true;
+    getRepos()
+      .peopleRepo.upsertAccounts(profiles.map((p) => ({ id: p.userId, name: p.displayName })))
+      .catch((e: unknown) => console.error(e))
+      .finally(() => live && setPeopleFor(profiles));
+    return () => {
+      live = false;
+    };
+  }, [state, auth, profiles]);
 
   useEffect(() => {
     // The app is in Slovak: lets the browser use Slovak for date pickers, spelling and screen readers.
@@ -44,7 +58,7 @@ export default function RootLayout() {
       </View>
     );
   }
-  if (state === 'loading' || auth === 'checking') {
+  if (state === 'loading' || auth === 'checking' || (auth === 'unlocked' && state === 'ready' && peopleFor !== profiles)) {
     return (
       <View style={styles.center}>
         <ActivityIndicator />

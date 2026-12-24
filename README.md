@@ -127,6 +127,13 @@ Without them a development build runs local-only; a production build refuses to 
   IndexedDB. Signing out deletes it. Signing out does **not** wipe the local database yet, because
   it is still the only copy of the data (`// SYNC:` in `src/auth/session.ts`).
 
+**Who may remove what.** When you're signed in, your account is "me": everything you add is labelled
+with your name (a face on each photo tile) and that label can't be changed. Only the person who added a
+photo, video, note or song can remove it, and only a note's author can edit it. Only the admin can delete a
+whole trip or a member, and only the admin can tidy up or relabel things added before sign-in existed. The
+repositories enforce this (`src/repos/ownership.ts`), so a hidden button isn't the only protection; the
+server will apply the same rule with row-level security once data syncs.
+
 **Admin: members.** Run the SQL in `supabase/migrations/` once in the Supabase SQL editor. Then, on your
 own computer (the leading space keeps the secret key out of the shell history):
 
