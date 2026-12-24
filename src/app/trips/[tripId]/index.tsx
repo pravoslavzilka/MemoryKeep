@@ -9,6 +9,7 @@ import { clampPadding, Map } from '@/components/Map';
 import { Markdown } from '@/components/Markdown';
 import { SplitView } from '@/components/SplitView';
 import { DayCard } from '@/components/trips/DayCard';
+import { MapHoverCard } from '@/components/trips/MapHoverCard';
 import { PlaceGroup } from '@/components/trips/PlaceGroup';
 import { TripOverview } from '@/components/trips/TripOverview';
 import { buildTripMap, dayOfPin } from '@/components/trips/tripMap';
@@ -33,6 +34,8 @@ export default function TripScreen() {
   const [snap, setSnap] = useState<SheetSnap>('half');
   const [selected, setSelected] = useState<string | null>(null);
   const [group, setGroup] = useState<string[] | null>(null);
+  const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [mapWidth, setMapWidth] = useState(0);
   const [panelWidth, setPanelWidth] = useState(0);
   const { focusedDay, setFocusedDay } = useUi();
   const [byPerson, setByPerson] = useState<UUID | null>(null);
@@ -191,13 +194,14 @@ export default function TripScreen() {
   );
 
   const map = (
-    <View style={styles.flex}>
+    <View style={styles.flex} onLayout={(e) => setMapWidth(e.nativeEvent.layout.width)}>
       <Map
         style={StyleSheet.absoluteFill}
         points={points}
         lines={lines}
         cluster
         viewport={viewport}
+        onPointHover={setHover}
         onClusterPress={(ids) => {
           setSelected(null);
           setGroup(ids);
@@ -216,6 +220,7 @@ export default function TripScreen() {
           <Text style={styles.hintText}>Tieto fotky zatiaľ nemajú GPS — miesto môžete nastaviť pri prezeraní fotky.</Text>
         </View>
       ) : null}
+      <MapHoverCard hover={hover} media={data.media} entries={data.entries} byId={byId} mapWidth={mapWidth} />
       {group ? (
         <View style={[styles.popup, { bottom: wide ? 16 : height - sheetTop + 12 }]}>
           <PlaceGroup tripId={tripId} ids={group} media={data.media} entries={data.entries} onClose={() => setGroup(null)} />

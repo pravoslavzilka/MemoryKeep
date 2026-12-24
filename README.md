@@ -29,9 +29,11 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`.
 - **Members**: add/rename/recolour/remove; pick who "you" are on this device.
 - **Trip**: map zooms to the trip and shows **one numbered pin per day** at the day's centre,
   gently curved arrows from day to day in order, and a thin, more curved **capillary** from each
-  day's centre to every photo and note of that day (see *Day centres* below). Photos close
-  together become one counted pin: tap it to zoom in and split it; photos taken on the very same
-  spot open as a strip of thumbnails instead. Tap a day pin to zoom to that day, tap it again to open the day. Next to the map (drag
+  day's centre to every photo and note of that day, all bent the same way (see *Day centres*
+  below). Day pins are large numbered circles; photos close together become a small dark
+  **square** with a count: tap it to zoom in and split it; photos taken on the very same spot
+  open as a strip of thumbnails instead. On web, hovering a photo or note on the map shows a
+  card with its thumbnail or the start of the note. Tap a day pin to zoom to that day, tap it again to open the day. Next to the map (drag
   the divider to resize) or in a pull-up sheet on phones: the trip overview (cover, title,
   location, dates, description, facts, a row of member faces and a song count that open on tap
   to show who was there, who added what and the soundtrack), a "Photos by" filter, then one

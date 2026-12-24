@@ -42,12 +42,11 @@ export function buildTripMap(days: TimelineDay[], focusedDay: ISODate | null = n
     const color = dayColor(h.index);
     const dim = focusedDay !== null && focusedDay !== h.day;
     const all = [...h.near, ...h.branches.flat()];
-    all.forEach((p, i) => {
+    all.forEach((p) => {
       points.push({ id: p.id, lat: p.location.lat, lon: p.location.lon, kind: p.kind, color, dim });
       if (distanceKm(h.center, p.location) < MIN_CAPILLARY_KM) return;
-      // Alternate the side, so a day's capillaries fan out instead of swirling one way.
-      const bend = i % 2 === 0 ? CAPILLARY_BEND : -CAPILLARY_BEND;
-      lines.push({ id: `cap:${p.id}`, color, coords: curve(h.center, p.location, bend, 16), style: 'branch', dim });
+      // Every capillary bends the same way by the same share, so lines to one spot run alike.
+      lines.push({ id: `cap:${p.id}`, color, coords: curve(h.center, p.location, CAPILLARY_BEND, 16), style: 'branch', dim });
     });
   }
   // Day pins (drawn above everything else by the map).

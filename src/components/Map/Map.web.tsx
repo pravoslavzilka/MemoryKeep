@@ -10,6 +10,7 @@ import { MAP_STYLE_URL } from '@/config';
 
 import { labelsToGeoJSON, linesToGeoJSON, pinToGeoJSON, pointsToGeoJSON } from './geojson';
 import {
+  CLUSTER_IMAGE,
   CLUSTER_LAYER,
   CLUSTER_MAX_ZOOM,
   CLUSTER_RADIUS,
@@ -76,6 +77,11 @@ export default function Map(props: MapProps) {
 
     // Trip emoji are drawn into map images the first time a pin needs them (map fonts have no emoji).
     map.setMissingStyleImageResolver((id) => {
+      if (id === CLUSTER_IMAGE && !map.hasImage(id)) {
+        const square = renderClusterSquare();
+        if (square) map.addImage(id, square, { pixelRatio: 2 });
+        return;
+      }
       if (!id.startsWith(EMOJI_IMAGE_PREFIX) || map.hasImage(id)) return;
       const image = renderEmoji(id.slice(EMOJI_IMAGE_PREFIX.length));
       if (image) map.addImage(id, image, { pixelRatio: 2 });
@@ -133,11 +139,25 @@ export default function Map(props: MapProps) {
       }
       latest.current.onMapPress?.({ lat: e.lngLat.lat, lon: e.lngLat.lng });
     });
+    let hovered: string | null = null;
+    const setHovered = (next: { id: string; x: number; y: number } | null) => {
+      if ((next?.id ?? null) === hovered) return;
+      hovered = next?.id ?? null;
+      latest.current.onPointHover?.(next);
+    };
     map.on('mousemove', (e) => {
       const layers = pressable.filter((id) => map.getLayer(id));
-      const hit = layers.length > 0 && map.queryRenderedFeatures(e.point, { layers }).length > 0;
-      map.getCanvas().style.cursor = hit ? 'pointer' : latest.current.onMapPress ? 'crosshair' : '';
+      const [top] = layers.length ? map.queryRenderedFeatures(e.point, { layers }) : [];
+      map.getCanvas().style.cursor = top ? 'pointer' : latest.current.onMapPress ? 'crosshair' : '';
+      const kind = top?.properties.kind;
+      if (top && (kind === 'media' || kind === 'entry') && !top.properties.cluster) {
+        const [lng, lat] = (top.geometry as Point).coordinates as [number, number];
+        const at = map.project([lng, lat]);
+        setHovered({ id: String(top.properties.id), x: at.x, y: at.y });
+      } else setHovered(null);
     });
+    map.on('mouseout', () => setHovered(null));
+    map.on('movestart', () => setHovered(null));
 
     // A map created (or fitted) while its screen was hidden has size 0; fit again once visible.
     let wasHidden = container.current.clientWidth === 0;
@@ -197,6 +217,25 @@ export default function Map(props: MapProps) {
       <div ref={container} style={{ position: 'absolute', inset: 0 }} />
     </View>
   );
+}
+
+/** Small dark rounded square with a white edge, for clusters (24 px at pixelRatio 2). */
+function renderClusterSquare(): ImageData | null {
+  const size = 48;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, size, size, 12);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(29,33,37,0.92)';
+  ctx.beginPath();
+  ctx.roundRect(4, 4, size - 8, size - 8, 9);
+  ctx.fill();
+  return ctx.getImageData(0, 0, size, size);
 }
 
 function renderEmoji(emoji: string): ImageData | null {

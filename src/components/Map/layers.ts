@@ -82,28 +82,24 @@ export const EMOJI_IMAGE_PREFIX = 'emoji:';
 export const TRIP_ICON_LAYER = 'mk-trip-icons';
 const notCluster = ['!', ['has', 'point_count']] as const;
 
-export const clusterLayers: NoSource<CircleLayerSpecification | SymbolLayerSpecification>[] = [
+/** Map image for a cluster: a small dark rounded square (drawn on web, a PNG on native). */
+export const CLUSTER_IMAGE = 'mk-cluster-square';
+
+/** Groups of nearby photos/notes (or trips): small dark squares with the count, unlike the round day pins. */
+export const clusterLayers: NoSource<SymbolLayerSpecification>[] = [
   {
     id: 'mk-clusters',
-    type: 'circle',
-    filter: isCluster as never,
-    paint: {
-      'circle-color': '#1d2125',
-      'circle-opacity': 0.85,
-      'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 24] as never,
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': 2,
-    },
-  },
-  {
-    id: 'mk-cluster-count',
     type: 'symbol',
     filter: isCluster as never,
     layout: {
+      'icon-image': CLUSTER_IMAGE,
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
       'text-field': ['get', 'point_count_abbreviated'] as never,
       'text-font': MAP_FONT_BOLD,
-      'text-size': 12,
+      'text-size': 11,
       'text-allow-overlap': true,
+      'text-ignore-placement': true,
     },
     paint: { 'text-color': '#ffffff' },
   },
@@ -183,9 +179,9 @@ export const dayLayers: NoSource<CircleLayerSpecification | SymbolLayerSpecifica
     filter: ['==', ['get', 'kind'], 'day'] as never,
     paint: {
       'circle-color': ['get', 'color'] as never,
-      'circle-radius': 15,
+      'circle-radius': 20,
       'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': 3,
+      'circle-stroke-width': 3.5,
       'circle-opacity': fade(1, 0.35),
       'circle-stroke-opacity': fade(1, 0.35),
     },
@@ -197,7 +193,7 @@ export const dayLayers: NoSource<CircleLayerSpecification | SymbolLayerSpecifica
     layout: {
       'text-field': ['get', 'title'] as never,
       'text-font': MAP_FONT_BOLD,
-      'text-size': 15,
+      'text-size': 19,
       'text-allow-overlap': true,
       'text-ignore-placement': true,
     },

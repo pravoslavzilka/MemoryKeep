@@ -1,6 +1,7 @@
 import {
   Camera,
   GeoJSONSource,
+  Images,
   Layer,
   Map as MLMap,
   type CameraRef,
@@ -14,6 +15,7 @@ import { StyleSheet, View } from 'react-native';
 import { labelsToGeoJSON, linesToGeoJSON, pinToGeoJSON, pointsToGeoJSON } from './geojson';
 import { useMapStyle } from './style';
 import {
+  CLUSTER_IMAGE,
   CLUSTER_MAX_ZOOM,
   CLUSTER_RADIUS,
   clusterLayers,
@@ -71,6 +73,7 @@ export default function Map(props: MapProps) {
           onMapPress?.({ lat, lon });
         }}
       >
+        <Images images={{ [CLUSTER_IMAGE]: require('../../../assets/map/cluster.png') }} />
         <Camera ref={camera} initialViewState={{ bounds: initial?.bounds ?? WORLD, padding: pad }} maxZoom={18} />
         <GeoJSONSource id={SOURCE.lines} data={linesData}>
           {lineLayers.map((l) => (
